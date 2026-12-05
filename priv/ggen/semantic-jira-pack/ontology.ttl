@@ -208,6 +208,22 @@ sj:observedStanding a rdf:Property ; rdfs:range xsd:string .
 # its sj:baseSha pin line. Replace with per-order observation dates as they
 # become available.
 sj:observedAt a rdf:Property ; rdfs:range xsd:string .
+
+# Fleet-matrix / execution-descriptor vocabulary (declarations only).
+sj:FleetMatrixRow a rdfs:Class ;
+    rdfs:label "Fleet matrix row" ;
+    rdfs:comment "One row of the fleet matrix: a work order observed at an exact SHA, with the checkpoints it is required for." .
+sj:ExecutionDescriptor a rdfs:Class ;
+    rdfs:label "Execution descriptor" ;
+    rdfs:comment "Descriptor of how a work order is executed; carries no authority by itself." .
+sj:requiredForCheckpoint a rdf:Property ; rdfs:range sj:Checkpoint ;
+    rdfs:comment "Checkpoint for which the subject work order (or fleet-matrix row) is required." .
+sj:observedSha a rdf:Property ; rdfs:range xsd:string ;
+    rdfs:comment "40-hex git SHA at which the subject was observed." .
+sj:landedCommit a rdf:Property ; rdfs:range xsd:string ;
+    rdfs:comment "40-hex git commit SHA that landed the work order; repeatable." .
+sj:workOrderId a rdf:Property ; rdfs:range xsd:string ;
+    rdfs:comment "dcterms:identifier of the work order this row or descriptor refers to." .
 sj:normativeMutation a rdf:Property ; rdfs:range xsd:boolean .
 sj:fromStanding a rdf:Property ; rdfs:range xsd:string .
 sj:toStanding a rdf:Property ; rdfs:range xsd:string .
@@ -2700,8 +2716,8 @@ sj:sj-003-checkpoint a sj:Checkpoint ;
 # ---- CliTask facts (HANDWRITTEN ledger paydown: runtime Mix.Task shells) ----
 # templates/cli_task.ex.eex manufactures lib/mix/tasks/semantic_jira.*.ex from
 # these facts. Bodies only parse flags and call GgenIgniter.SemanticJira.Cli.*;
-# the kernel stays hand-written. Emit styles: shell_info (Mix.shell + exit),
-# emit (Cli.emit/2 with opts), emit_empty (Cli.emit([]) — --out is Turtle).
+# the kernel stays hand-written. Emit styles: emit (Cli.emit/2 with opts),
+# emit_empty (Cli.emit([]) — --out is Turtle).
 
 sj:CliTask a rdfs:Class ;
     rdfs:label "Semantic Jira CLI Mix task" ;
@@ -2718,7 +2734,7 @@ sj:cliModuledoc a rdf:Property ; rdfs:domain sj:CliTask ; rdfs:range xsd:string 
 sj:cliVerb a rdf:Property ; rdfs:domain sj:CliTask ; rdfs:range xsd:string ;
     rdfs:comment "GgenIgniter.SemanticJira.Cli.<verb>/1 function name." .
 sj:cliEmitStyle a rdf:Property ; rdfs:domain sj:CliTask ; rdfs:range xsd:string ;
-    rdfs:comment "shell_info | emit | emit_empty" .
+    rdfs:comment "emit | emit_empty" .
 sj:cliEnsureApps a rdf:Property ; rdfs:domain sj:CliTask ; rdfs:range xsd:boolean ;
     rdfs:comment "When true, run/1 starts :rdf and :sparql before Cli." .
 sj:cliOptionOf a rdf:Property ; rdfs:domain sj:CliOption ; rdfs:range sj:CliTask .
@@ -2733,7 +2749,7 @@ sj:cli-task-frontier a sj:CliTask ;
     sj:cliModule "Mix.Tasks.SemanticJira.Frontier" ;
     sj:cliShortdoc "Print the Semantic Jira frontier projected from the standing ledger" ;
     sj:cliVerb "frontier" ;
-    sj:cliEmitStyle "shell_info" ;
+    sj:cliEmitStyle "emit" ;
     sj:cliEnsureApps false ;
     sj:cliModuledoc '''Projects standing from the ledger and prints the next frontier.
 
@@ -2766,7 +2782,7 @@ sj:cli-task-reconcile a sj:CliTask ;
     sj:cliModule "Mix.Tasks.SemanticJira.Reconcile" ;
     sj:cliShortdoc "Reconcile one receipt into the Semantic Jira standing ledger" ;
     sj:cliVerb "reconcile" ;
-    sj:cliEmitStyle "shell_info" ;
+    sj:cliEmitStyle "emit" ;
     sj:cliEnsureApps false ;
     sj:cliModuledoc '''Turns a verified receipt into an append-only standing transition.
 

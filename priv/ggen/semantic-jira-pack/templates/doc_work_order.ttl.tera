@@ -48,17 +48,17 @@ sparql:
 
 {% for row in orders -%}
 v8:{{ row.id }} a sj:WorkOrder ;
-  dcterms:identifier "{{ row.id }}" ;
-  dcterms:title "{{ row.title }}" ;
-{% if row.description %}  dcterms:description "{{ row.description }}" ;
-{% endif %}  sj:subject "{{ row.subject }}" ;
-  sj:standing "{{ row.standing }}" ;
-  sj:repository "{{ row.repo }}" ;
-  sj:baseSha "{{ row.base }}" ;
+  dcterms:identifier "{{ row.id | ttl_escape }}" ;
+  dcterms:title "{{ row.title | ttl_escape }}" ;
+{% if row.description %}  dcterms:description "{{ row.description | ttl_escape }}" ;
+{% endif %}  sj:subject "{{ row.subject | ttl_escape }}" ;
+  sj:standing "{{ row.standing | ttl_escape }}" ;
+  sj:repository "{{ row.repo | ttl_escape }}" ;
+  sj:baseSha "{{ row.base | ttl_escape }}" ;
   sj:originAuthority <{{ row.origin }}> ;
-{% if row.landed_shas %}{% for sha in row.landed_shas | default(value="") | split(pat=" ") %}{% if sha %}  sj:landedCommit "{{ sha }}" ;
-{% endif %}{% endfor %}{% endif %}  sj:acceptance "{{ row.acceptance }}" ;
-  sj:falsifier "{{ row.falsifier }}" ;
-  sj:authorityCeiling "{{ row.ceiling }}" ;
-  sj:evidenceCeiling "{{ row.evc }}" .
+{% if row.landed_shas %}{% for sha in row.landed_shas | default(value="") | split(pat=" ") | unique | sort %}{% if sha %}  sj:landedCommit "{{ sha | ttl_escape }}" ;
+{% endif %}{% endfor %}{% endif %}  sj:acceptance "{{ row.acceptance | ttl_escape }}" ;
+  sj:falsifier "{{ row.falsifier | ttl_escape }}" ;
+  sj:authorityCeiling "{{ row.ceiling | ttl_escape }}" ;
+  sj:evidenceCeiling "{{ row.evc | ttl_escape }}" .
 {% endfor %}

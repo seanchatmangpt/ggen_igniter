@@ -339,6 +339,24 @@ defmodule GgenIgniter.SemanticJira.Cli do
     end)
   end
 
+  @doc """
+  Typed invalid-invocation result for flags `OptionParser` rejected (`invalid`)
+  or positional arguments it left over (`rest`); the Mix tasks print it at exit 2.
+  """
+  @spec invalid_flags([{String.t(), String.t() | nil}] | [String.t()], [String.t()]) :: map()
+  def invalid_flags(invalid, rest) do
+    %{
+      "status" => "invalid_invocation",
+      "reason" => "unknown_or_malformed_flags",
+      "invalid" => Enum.map(invalid, &flag_to_string/1),
+      "unexpected" => rest
+    }
+  end
+
+  defp flag_to_string({flag, nil}), do: to_string(flag)
+  defp flag_to_string({flag, value}), do: "#{flag}=#{value}"
+  defp flag_to_string(flag), do: to_string(flag)
+
   defp refused(reason), do: {1, %{"status" => "refused", "reason" => jsonable(reason)}}
   defp invalid(reason), do: {2, %{"status" => "invalid_invocation", "reason" => reason}}
 

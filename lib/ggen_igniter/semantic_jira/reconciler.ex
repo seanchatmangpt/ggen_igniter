@@ -62,7 +62,7 @@ defmodule GgenIgniter.SemanticJira.Reconciler do
              :candidate_sha_mismatch
            ),
          {projected, logged} = SemanticJira.project([admitted], events),
-         [current] = projected,
+         {:ok, current} <- single_projection(projected),
          evidence =
            receipt["evidence"]
            |> Kernel.||(%{})
@@ -137,6 +137,11 @@ defmodule GgenIgniter.SemanticJira.Reconciler do
         :ok
     end
   end
+
+  # Projecting one admitted work order must yield exactly one entry; any other
+  # shape is a typed refusal, never a MatchError.
+  defp single_projection([current]), do: {:ok, current}
+  defp single_projection(other), do: {:error, {:refused, {:projection_shape, other}}}
 
   defp refuse({:ok, v}), do: {:ok, v}
   defp refuse({:ok, _, _} = appended), do: appended

@@ -40,13 +40,6 @@ mode: file
 
   call =
     case emit_style do
-      "shell_info" ->
-        """
-            {code, result} = Cli.#{verb}(opts)
-            Mix.shell().info(Jason.encode!(result))
-            if code != 0, do: exit({:shutdown, code})\
-        """
-
       "emit_empty" ->
         """
             # `--out` names the Turtle file, so it is not forwarded to `emit/2`
@@ -80,12 +73,16 @@ defmodule <%= module %> do
 
   @impl Mix.Task
   def run(args) do
-<%= apps_block %>    {opts, _rest, _invalid} =
+<%= apps_block %>    {opts, rest, invalid} =
       OptionParser.parse(args,
         strict: [
 <%= Enum.map_join(mine, ",\n", schema_line) %>
         ]
       )
+
+    if invalid != [] or rest != [] do
+      Cli.emit({2, Cli.invalid_flags(invalid, rest)}, [])
+    end
 
 <%= call %>
   end

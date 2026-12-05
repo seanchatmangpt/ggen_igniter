@@ -240,6 +240,20 @@ with and without the two edges (test "shape verdict is identical ...").
 §2.1.2) is asserted in the ontology so `sh:class prov:Agent` resolves
 SoftwareAgent-typed agents under the SHACL-core `rdfs:subClassOf*` rule.
 
+## Fleet-matrix terms
+
+`sj:`-retained declarations (ontology.ttl, after `sj:observedAt`); no public equivalent for
+checkpoint-requirement or exact-SHA observation identity. Declarations only.
+
+| term | type | role |
+|---|---|---|
+| `sj:requiredForCheckpoint` | `rdf:Property` | Checkpoint a work order / fleet-matrix row is required for |
+| `sj:observedSha` | `rdf:Property` | 40-hex git SHA at which the subject was observed |
+| `sj:landedCommit` | `rdf:Property` | 40-hex commit SHA that landed the work order (repeatable) |
+| `sj:workOrderId` | `rdf:Property` | `dcterms:identifier` of the referenced work order |
+| `sj:FleetMatrixRow` | `rdfs:Class` | One fleet-matrix row |
+| `sj:ExecutionDescriptor` | `rdfs:Class` | Execution descriptor; authority-free |
+
 ## Open carries (blocked, never silently pruned)
 
 - `oslc:serviceProvider` — permitted zero-or-many by CM 3.0 Part 3 §2.1; no
