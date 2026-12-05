@@ -15,6 +15,7 @@ defmodule GgenIgniter.Render.TeraWasmTest do
   mock of the dispatch decision.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Render.TeraWasm
 

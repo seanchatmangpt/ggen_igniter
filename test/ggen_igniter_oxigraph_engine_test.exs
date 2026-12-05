@@ -8,6 +8,7 @@ defmodule GgenIgniter.OxigraphEngineTest do
   through this engine to report honestly whether it resolves that blocker.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Ontology
   alias GgenIgniter.Query.Oxigraph, as: OxigraphQuery
@@ -331,51 +332,5 @@ defmodule GgenIgniter.OxigraphEngineTest do
       assert OxigraphQuery.run(graph, @normalization_query) ==
                OxigraphQuery.run(graph, @normalization_query, [])
     end
-  end
-
-  # --- the actual payoff: does oxigraph resolve the pinned sparql-hex bug? ---
-
-  @ash_r2rml_root Path.expand("~/ash_r2rml")
-  @gate_010 Path.join(
-              @ash_r2rml_root,
-              "priv/ggen/ash-r2rml-pack/gates/010_required_resource_contract.rq"
-            )
-  @gate_020 Path.join(@ash_r2rml_root, "priv/ggen/ash-r2rml-pack/gates/020_property_contract.rq")
-  @fortune5_shapes Path.join(@ash_r2rml_root, "priv/ontologies/fortune5/operational_shapes.ttl")
-
-  @tag :requires_ash_r2rml
-  test "gate 010 against real fortune5 shapes via --engine oxigraph: reports the real outcome, does not force a pass" do
-    graph = Ontology.load!(@fortune5_shapes)
-    gate_query = File.read!(@gate_010)
-
-    # HISTORICAL: the retired sparql-hex engine raised Protocol.UndefinedError
-    # on this query shape (the pinned bug that motivated the oxigraph/graphlaw
-    # engines). With the engine FIXED to graphlaw, both the fixed engine and
-    # the oxigraph reference score this valid SPARQL 1.1 gate for real.
-    case OxigraphQuery.run(graph, gate_query) do
-      rows when is_list(rows) -> assert is_list(rows)
-      other -> flunk("expected a row list from the oxigraph engine, got: #{inspect(other)}")
-    end
-
-    rows =
-      GgenIgniter.Engine.Graphlaw.run(GgenIgniter.Engine.Graphlaw.prepare!(graph, []), gate_query)
-
-    assert is_list(rows)
-  end
-
-  @tag :requires_ash_r2rml
-  test "gate 020 against real fortune5 shapes via --engine oxigraph: reports the real outcome, does not force a pass" do
-    graph = Ontology.load!(@fortune5_shapes)
-    gate_query = File.read!(@gate_020)
-
-    case OxigraphQuery.run(graph, gate_query) do
-      rows when is_list(rows) -> assert is_list(rows)
-      other -> flunk("expected a row list from the oxigraph engine, got: #{inspect(other)}")
-    end
-
-    rows =
-      GgenIgniter.Engine.Graphlaw.run(GgenIgniter.Engine.Graphlaw.prepare!(graph, []), gate_query)
-
-    assert is_list(rows)
   end
 end

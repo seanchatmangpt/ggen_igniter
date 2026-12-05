@@ -7,7 +7,7 @@ defmodule GgenIgniter.Query.Oxigraph do
   with the pure-Elixir `sparql` hex package path.
 
   Same `[map()]` row-list contract as `GgenIgniter.Query.run/2` and
-  `GgenIgniter.Query.Qlever.run/2` -- a drop-in alternative engine, not a
+  `GgenIgniter.Query.Graphlaw` -- a drop-in alternative engine, not a
   replacement API.
 
   Real motivation, not just "one more engine option": `GgenIgniter.Query.run/2`
@@ -101,8 +101,7 @@ defmodule GgenIgniter.Query.Oxigraph do
   `GgenIgniter.Ontology.load!/1` -- no re-read from disk) and runs `query`
   against it via the native oxigraph NIF. Raises `RuntimeError` with a clear
   message on any NIF-reported error, never letting a raw `{:error, reason}`
-  tuple surface uncaught (same discipline as the recent
-  `GgenIgniter.Query.Qlever.run/2` bugfix).
+  tuple surface uncaught.
 
   Returns PLAIN, normalized values by default -- see this module's own
   moduledoc ("Term normalization") for the full rationale and its one

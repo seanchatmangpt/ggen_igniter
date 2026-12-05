@@ -9,6 +9,7 @@ defmodule GgenIgniter.GraphlawEngineTest do
   # Mutates Application env `:graphlaw_wasm_path` in one test; must not race
   # other suites that call `Query.run/2` (fixed graphlaw engine).
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Engine
   alias GgenIgniter.Engine.Graphlaw

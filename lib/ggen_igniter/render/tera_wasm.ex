@@ -110,25 +110,30 @@ defmodule GgenIgniter.Render.TeraWasm do
     context_json = Jason.encode!(context_map)
 
     with {:ok, wasm_bytes} <- read_wasm(),
-         {:ok, pid} <- Wasmex.start_link(%{bytes: wasm_bytes, wasi: true}),
-         {:ok, store} <- Wasmex.store(pid),
-         {:ok, memory} <- Wasmex.memory(pid),
-         {:ok, template_ptr} <- alloc(pid, byte_size(template)),
-         :ok <- Wasmex.Memory.write_binary(store, memory, template_ptr, template),
-         {:ok, context_ptr} <- alloc(pid, byte_size(context_json)),
-         :ok <- Wasmex.Memory.write_binary(store, memory, context_ptr, context_json),
-         {:ok, [result_ptr]} <-
-           Wasmex.call_function(pid, "render", [
-             template_ptr,
-             byte_size(template),
-             context_ptr,
-             byte_size(context_json)
-           ]),
-         {:ok, [result_len]} <- Wasmex.call_function(pid, "result_len", []),
-         result <- Wasmex.Memory.read_string(store, memory, result_ptr, result_len) do
-      case result do
-        "ERROR: " <> reason -> {:error, reason}
-        rendered -> {:ok, rendered}
+         {:ok, pid} <- Wasmex.start_link(%{bytes: wasm_bytes, wasi: true}) do
+      try do
+        with {:ok, store} <- Wasmex.store(pid),
+             {:ok, memory} <- Wasmex.memory(pid),
+             {:ok, template_ptr} <- alloc(pid, byte_size(template)),
+             :ok <- Wasmex.Memory.write_binary(store, memory, template_ptr, template),
+             {:ok, context_ptr} <- alloc(pid, byte_size(context_json)),
+             :ok <- Wasmex.Memory.write_binary(store, memory, context_ptr, context_json),
+             {:ok, [result_ptr]} <-
+               Wasmex.call_function(pid, "render", [
+                 template_ptr,
+                 byte_size(template),
+                 context_ptr,
+                 byte_size(context_json)
+               ]),
+             {:ok, [result_len]} <- Wasmex.call_function(pid, "result_len", []),
+             result <- Wasmex.Memory.read_string(store, memory, result_ptr, result_len) do
+          case result do
+            "ERROR: " <> reason -> {:error, reason}
+            rendered -> {:ok, rendered}
+          end
+        end
+      after
+        if Process.alive?(pid), do: GenServer.stop(pid, :normal)
       end
     end
   end
@@ -141,10 +146,22 @@ defmodule GgenIgniter.Render.TeraWasm do
   end
 
   defp read_wasm do
-    if File.exists?(@wasm_path) do
-      {:ok, File.read!(@wasm_path)}
-    else
-      {:error, "GgenIgniter.Render.TeraWasm: compiled wasm module not found at #{@wasm_path}"}
+    path = wasm_path()
+    cache_key = {__MODULE__, :wasm_bytes, path}
+
+    case :persistent_term.get(cache_key, :miss) do
+      bytes when is_binary(bytes) ->
+        {:ok, bytes}
+
+      :miss ->
+        case File.read(path) do
+          {:ok, bytes} ->
+            :persistent_term.put(cache_key, bytes)
+            {:ok, bytes}
+
+          {:error, _} ->
+            {:error, "GgenIgniter.Render.TeraWasm: compiled wasm module not found at #{path}"}
+        end
     end
   end
 end

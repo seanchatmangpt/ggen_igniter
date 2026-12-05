@@ -188,12 +188,12 @@ defmodule GgenIgniter.Engine.Graphlaw do
     out_len = band(packed, 0xFFFFFFFF)
 
     # Memory.read_binary/write_binary return the binary/:ok directly and raise
-    # on failure (no {:ok, _} tuple).
-    response = Wasmex.Memory.read_binary(store, memory, out_ptr, out_len)
-
-    call_export(store, instance, "gl_free", [out_ptr, out_len])
-
-    response
+    # on failure (no {:ok, _} tuple). Always free the output buffer on exit.
+    try do
+      Wasmex.Memory.read_binary(store, memory, out_ptr, out_len)
+    after
+      call_export(store, instance, "gl_free", [out_ptr, out_len])
+    end
   end
 
   # The wasmex call-receive bound. Under full-suite async load (32 ExUnit
@@ -298,7 +298,21 @@ defmodule GgenIgniter.Engine.Graphlaw do
             "#{@wasm_sha256}) from a graphlaw GitHub release"
     end
 
-    File.read!(path)
+    bytes = File.read!(path)
+
+    if Application.get_env(:ggen_igniter, :graphlaw_wasm_path) == nil and
+         not Application.get_env(:ggen_igniter, :graphlaw_skip_sha256_check, false) do
+      actual_sha256 = :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
+
+      if actual_sha256 != @wasm_sha256 do
+        raise RuntimeError,
+          message:
+            "REFUSED:GRAPHLAW_WASM_SHA256_MISMATCH path=#{path} " <>
+              "expected=#{@wasm_sha256} actual=#{actual_sha256}"
+      end
+    end
+
+    bytes
   end
 
   defp step!(step, wasm_path, fun) do

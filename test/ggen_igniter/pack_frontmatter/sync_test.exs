@@ -2,6 +2,7 @@ defmodule GgenIgniter.PackFrontmatter.SyncTest do
   # Real engine (graphlaw wasm), real files, real fixture pack; no mocks. async: false because
   # the engine hosts a wasm instance per run.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.PackFrontmatter.Sync
 

@@ -22,7 +22,8 @@ defmodule GgenIgniter.PackFrontmatter.Tera do
     * operators `== != < > <= >= and or not`
     * filters: `length default(value=) split(pat=) filter(attribute=,value=) first last
       group_by(attribute=) trim_start_matches(pat=) trim_end_matches(pat=)
-      json_encode safe upper lower trim join(sep=) replace(from=,to=)`
+      json_encode safe upper lower trim join(sep=) replace(from=,to=)
+      ttl_escape (backslash, `"`, `\n`, `\r`, `\t`; nil -> "") sort unique (lists; nil -> [])`
 
   Anything else raises `ArgumentError` naming the construct (never a silent pass-through).
   Bodies are NOT HTML-autoescaped (Tera only escapes `.html/.htm/.xml` template names; pack
@@ -808,6 +809,22 @@ defmodule GgenIgniter.PackFrontmatter.Tera do
   defp apply_filter("upper", v, _) when is_binary(v), do: String.upcase(v)
   defp apply_filter("lower", v, _) when is_binary(v), do: String.downcase(v)
   defp apply_filter("trim", v, _) when is_binary(v), do: String.trim(v)
+
+  defp apply_filter("ttl_escape", nil, _), do: ""
+
+  defp apply_filter("ttl_escape", v, _) when is_binary(v) do
+    v
+    |> String.replace("\\", "\\\\")
+    |> String.replace("\"", "\\\"")
+    |> String.replace("\n", "\\n")
+    |> String.replace("\r", "\\r")
+    |> String.replace("\t", "\\t")
+  end
+
+  defp apply_filter("sort", v, _) when is_list(v), do: Enum.sort(v)
+  defp apply_filter("sort", nil, _), do: []
+  defp apply_filter("unique", v, _) when is_list(v), do: Enum.uniq(v)
+  defp apply_filter("unique", nil, _), do: []
 
   defp apply_filter("join", v, args) when is_list(v),
     do: Enum.map_join(v, Map.get(args, "sep", ""), &to_string(norm(&1)))
