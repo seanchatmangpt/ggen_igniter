@@ -15,11 +15,10 @@ defmodule Mix.Tasks.GgenIgniter.Review.Convergence do
   `<base_dir>/.ggen_igniter/reviews/<sha>/rounds.jsonl` via
   `GgenIgniter.ReviewStore`.
 
-  Scope note (honest): no automated critic is wired to this task yet — the
-  default reviewer is a deterministic structural pass (empty findings), so
-  a run without `--diff`-backed findings passes on round 1. Real critic
-  integration lands with the reviewer contract, not by silently extending
-  this task.
+  Uses `GgenIgniter.Convergence.run/2`'s default deterministic critic
+  (`GgenIgniter.Convergence.Critic.review/1`) over `--diff` hunks; when
+  `--diff` is omitted, zero hunks are parsed and round 1 passes with no
+  findings.
   """
 
   use Mix.Task
@@ -40,16 +39,7 @@ defmodule Mix.Tasks.GgenIgniter.Review.Convergence do
     base_dir = File.cwd!()
     diff = opts[:diff] && File.read!(opts[:diff])
 
-    reviewer = fn input ->
-      # Default deterministic reviewer: structurally, an empty-finding pass.
-      # See moduledoc scope note.
-      _ = input
-      []
-    end
-
-    run_opts =
-      [reviewer: reviewer]
-      |> maybe_put(:max_rounds, opts[:max_rounds])
+    run_opts = maybe_put([], :max_rounds, opts[:max_rounds])
 
     case Convergence.run(%{sha: opts[:sha], base_dir: base_dir, diff: diff}, run_opts) do
       {:ok, result} ->

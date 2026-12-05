@@ -27,22 +27,16 @@ REVIEW_ESCALATED`; terminal states are final — no round 4 ever
 
 Aliases: `-s` (`--sha`), `-d` (`--diff`), `-m` (`--max-rounds`).
 
-## Scope note (honest)
+## Critic wiring
 
-The library-level default reviewer behind `GgenIgniter.Convergence.run/2` is
-now a real deterministic critic: `GgenIgniter.Convergence.Critic.review/1`
+This task delegates to `GgenIgniter.Convergence.run/2` with its default
+deterministic critic `GgenIgniter.Convergence.Critic.review/1`
 (`lib/ggen_igniter/convergence/critic.ex`) — three mechanical rules over each
 hunk's ADDED lines (`:formatting` trailing whitespace, `:dead_code`
 `IO.inspect`/`dbg(`, `:missing_doc` a `defmodule` with no earlier
 `@moduledoc` in the same hunk; the hunk-local window is disclosed in the
-module's moduledoc). An injected `reviewer:` fn still overrides it.
-
-This CLI task itself currently injects its own structural empty pass
-(`lib/mix/tasks/ggen_igniter.review.convergence.ex`, the `reviewer:` fn in
-`run/1`), so a run through the task reviews empty regardless of the diff.
-Wiring the task's reviewer to the critic (or to `GgenIgniter.Review`
-perspectives) is the remaining step, tracked in `docs/status.md`'s
-convergence row — not silently extended here.
+module's moduledoc). When `--diff` is omitted, zero hunks are parsed and
+round 1 passes with no findings.
 
 ## Exit codes
 

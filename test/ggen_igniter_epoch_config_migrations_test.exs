@@ -147,6 +147,58 @@ defmodule GgenIgniter.EpochConfigMigrationsTest do
     assert %{"verdict" => :ALIVE_FRESH_RESIDUE} = file_report(report, "config/runtime.exs")
   end
 
+  # -- exempt plane (TR-02: test/**, fixtures, receipts never refuse) ----------
+
+  test "exempt plane: fresh unattributed test/**, fixtures, and receipts stand ALIVE", %{dir: dir} do
+    File.mkdir_p!(Path.join(dir, "test/fixtures"))
+    File.write!(Path.join(dir, "test/legacy_test.exs"), "defmodule LegacyTest do\nend\n")
+    commit_all(dir, "add pre-epoch test")
+
+    manifest = stamp_watermark(dir)
+    refute Enum.any?(manifest["files"], &String.starts_with?(&1["path"], "test/"))
+
+    # Make the single stamped lib file lawfully ALIVE via a post-watermark receipt.
+    receipt = %{
+      "id" => "receipt-tr02",
+      "recipe_key" => "test-recipe",
+      "standing" => "alive",
+      "finished_at" => DateTime.to_iso8601(@boundary),
+      "files" => ["lib/legacy.ex"],
+      "outputs" => [%{"path" => "lib/legacy.ex", "hash" => EpochWatermark.blob_sha(@lib_impl)}]
+    }
+
+    receipts_dir = Path.join([dir, ".ggen_igniter", "receipts"])
+    File.mkdir_p!(receipts_dir)
+    File.write!(Path.join(receipts_dir, "tr02.jsonl"), Jason.encode!(receipt) <> "\n")
+
+    # Unattributed post-watermark edits/additions under test/**, fixtures, and receipts.
+    File.write!(
+      Path.join(dir, "test/legacy_test.exs"),
+      "defmodule LegacyTest do\n  # edited\nend\n"
+    )
+
+    File.write!(
+      Path.join(dir, "test/fresh_unattributed_test.exs"),
+      "defmodule FreshTest do\nend\n"
+    )
+
+    File.write!(Path.join(dir, "test/fixtures/sample.json"), "{}\n")
+
+    {:ok, report} = EpochFreshness.check(dir, @epoch)
+    assert report["standing"] == :ALIVE
+    assert report["implementation_files"]["refused"] == 0
+    judged_paths = Enum.map(report["files"], & &1["path"])
+    refute Enum.any?(judged_paths, &String.starts_with?(&1, "test/"))
+
+    # Anti-vacuity twin: an unattributed implementation-plane file still refuses.
+    File.write!(Path.join(dir, "lib/unattributed.ex"), "defmodule Unattributed do\nend\n")
+    {:ok, refused_report} = EpochFreshness.check(dir, @epoch)
+    assert refused_report["standing"] == :REFUSED
+
+    assert %{"verdict" => :REFUSED_NO_ATTRIBUTION} =
+             file_report(refused_report, "lib/unattributed.ex")
+  end
+
   # -- vacuously-empty migrations plane (loud, never silent) ---------------------
 
   test "vacuous migrations plane: glob stays bound, plane reported, not silent", %{dir: dir} do
