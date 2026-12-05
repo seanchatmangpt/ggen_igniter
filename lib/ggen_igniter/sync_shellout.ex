@@ -53,9 +53,19 @@ defmodule GgenIgniter.SyncShellout do
   end
 
   defp do_run(project_dir) do
-    case System.cmd("ggen", ["sync", "run"], cd: project_dir, stderr_to_stdout: true) do
-      {output, 0} -> {:ok, output}
-      {output, code} -> {:error, {code, output}}
+    # V2611-527: resolve `ggen` to an absolute path once, then exec that.
+    case System.find_executable("ggen") do
+      nil ->
+        {:error, {:enoent, "ggen not found on PATH"}}
+
+      ggen ->
+        case System.cmd(Path.expand(ggen), ["sync", "run"],
+               cd: project_dir,
+               stderr_to_stdout: true
+             ) do
+          {output, 0} -> {:ok, output}
+          {output, code} -> {:error, {code, output}}
+        end
     end
   rescue
     error in ErlangError ->

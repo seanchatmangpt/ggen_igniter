@@ -215,6 +215,11 @@ defmodule GgenIgniter.SemanticA2A do
   # -- internals -------------------------------------------------------------
 
   defp gate_rows(%{__struct__: _} = graph, gate) do
+    # V2611-527: `gate` must be a bare file name, never a path.
+    if Path.basename(gate) != gate or String.contains?(gate, "..") do
+      raise ArgumentError, "refusing gate #{inspect(gate)}: must be a bare file name"
+    end
+
     Query.run(graph, File.read!(Path.join([pack_dir(), "gates", gate])))
   end
 
