@@ -31,7 +31,7 @@ use std::cell::Cell;
 use std::mem;
 
 thread_local! {
-    static LAST_RESULT_LEN: Cell<i32> = Cell::new(0);
+    static LAST_RESULT_LEN: Cell<i32> = const { Cell::new(0) };
 }
 
 /// Reserve `size` bytes in this instance's linear memory and return a
@@ -83,12 +83,32 @@ pub extern "C" fn render(
     write_output(output)
 }
 
-fn render_inner(template_ptr: i32, template_len: i32, context_ptr: i32, context_len: i32) -> String {
-    let template_bytes = unsafe {
-        std::slice::from_raw_parts(template_ptr as *const u8, template_len as usize)
+fn read_input_slice<'a>(ptr: i32, len: i32, label: &str) -> Result<&'a [u8], String> {
+    if len < 0 {
+        return Err(format!("ERROR: {label} has negative length: {len}"));
+    }
+    if len == 0 {
+        return Ok(&[]);
+    }
+    if ptr <= 0 {
+        return Err(format!("ERROR: {label} has invalid pointer: {ptr}"));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) })
+}
+
+fn render_inner(
+    template_ptr: i32,
+    template_len: i32,
+    context_ptr: i32,
+    context_len: i32,
+) -> String {
+    let template_bytes = match read_input_slice(template_ptr, template_len, "template") {
+        Ok(b) => b,
+        Err(e) => return e,
     };
-    let context_bytes = unsafe {
-        std::slice::from_raw_parts(context_ptr as *const u8, context_len as usize)
+    let context_bytes = match read_input_slice(context_ptr, context_len, "context") {
+        Ok(b) => b,
+        Err(e) => return e,
     };
 
     let template = match std::str::from_utf8(template_bytes) {

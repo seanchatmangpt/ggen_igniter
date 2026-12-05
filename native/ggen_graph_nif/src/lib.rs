@@ -50,7 +50,7 @@ fn encode_query_outcome<'a>(
 /// (no surrounding quotes, no `^^<datatype>`/`@lang` suffix). See
 /// `query_turtle_raw/2` below for the explicit opt-in that returns oxigraph's
 /// original, pre-fix raw term-string shape instead.
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyCpu")]
 fn query_turtle<'a>(env: Env<'a>, turtle: String, sparql: String) -> NifResult<Term<'a>> {
     let outcome = OxigraphEngine::from_turtle(&turtle)
         .map_err(|e| format!("oxigraph engine construction failed: {e}"))
@@ -72,7 +72,7 @@ fn query_turtle<'a>(env: Env<'a>, turtle: String, sparql: String) -> NifResult<T
 /// tag `query_turtle/2`'s plain values no longer carry inline. Nothing is
 /// discarded -- this is the same real information, just no longer forced
 /// onto every consumer by default.
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyCpu")]
 fn query_turtle_raw<'a>(env: Env<'a>, turtle: String, sparql: String) -> NifResult<Term<'a>> {
     let outcome = OxigraphEngine::from_turtle(&turtle)
         .map_err(|e| format!("oxigraph engine construction failed: {e}"))
