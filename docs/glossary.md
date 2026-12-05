@@ -268,8 +268,9 @@ verification failed for a non-compile reason, undo restored prior bytes.
 generated content itself does not compile. `:compensation_failed` =
 CATASTROPHIC — files were written, verification failed, and the attempt to
 restore them ALSO failed for one or more paths. Assigned by
-`ReconcileReactor.run/1`'s full lifecycle; a failure inside the CLI's inline
-pipeline (`Mix.Tasks.GgenIgniter.Sync.run_pipeline!/3`) is still a raised
+`ReconcileReactor.run/1`'s full lifecycle; a failure inside the former CLI inline
+pipeline (`run_pipeline!/3`, deleted v26.11.18; the CLI now reaches
+`ReconcileReactor.run/1` through `Mix.Tasks.GgenIgniter.Sync.run_via_reactor/3`) was a raised
 exception with no standing, EXCEPT the one narrow, disclosed case where that
 pipeline constructs a minimal `standing: :alive` receipt purely to record
 `sh_before:`/`sh_after:` shell-hook invocations (see "shell hook") — that

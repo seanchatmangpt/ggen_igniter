@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
+cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || { echo "BLOCKED: cannot cd to project dir" >&2; exit 2; }
 [ -f mix.exs ] || exit 0   # not the Elixir project root -> not our gate
 
 receipt=".claude/receipts/latest.json"
@@ -29,31 +29,44 @@ fail() {
 # 1. existence
 [ -f "$receipt" ] || fail "no gate receipt at $receipt — 'done' was claimed without running the gate."
 
-# 2. shape: status=="green" and commands non-empty array
-python3 - "$receipt" <<'PY' || fail "receipt at $receipt does not parse as {\"status\":\"green\",\"commands\":[...]} — re-run the gate."
-import json, sys
+# 2. shape + exit codes + portable mtime freshness check (macOS + Linux)
+python3 - "$receipt" <<'PY' || fail "gate receipt at $receipt failed validation or is stale — re-run the gate."
+import json, os, subprocess, sys
+
+receipt = sys.argv[1]
 try:
-    doc = json.load(open(sys.argv[1]))
+    with open(receipt, "r", encoding="utf-8") as fh:
+        doc = json.load(fh)
 except Exception:
     sys.exit(1)
+
 if not isinstance(doc, dict) or doc.get("status") != "green":
     sys.exit(1)
 cmds = doc.get("commands")
 if not isinstance(cmds, list) or len(cmds) == 0:
     sys.exit(1)
+for c in cmds:
+    if not isinstance(c, dict) or c.get("exit") != 0:
+        sys.exit(1)
+
+receipt_mtime = os.path.getmtime(receipt)
+tracked = subprocess.check_output(
+    ["git", "ls-files", "--", "lib/*.ex", "lib/*.exs", "test/*.exs", "native/*", "priv/*", "mix.exs", "config/*", ".claude/**"],
+    stderr=subprocess.DEVNULL,
+    text=True,
+).splitlines()
+
+newest_mtime = 0.0
+for f in tracked:
+    if f.startswith(".claude/receipts/") or not os.path.isfile(f):
+        continue
+    m = os.path.getmtime(f)
+    if m > newest_mtime:
+        newest_mtime = m
+
+if receipt_mtime <= newest_mtime:
+    sys.exit(1)
 sys.exit(0)
 PY
-
-# 3. freshness: receipt must be newer than the newest tracked source file
-newest_src=$(git ls-files -- 'lib/*.ex' 'lib/*.exs' 'test/*.exs' 'native/*' 'priv/*' 'mix.exs' 'config/*' '.claude/**' 2>/dev/null \
-  | grep -v "^\.claude/receipts/" | while IFS= read -r f; do [ -f "$f" ] && stat -f '%m' "$f"; done | sort -rn | head -1)
-[ -n "$newest_src" ] || newest_src=0
-receipt_mtime=$(stat -f '%m' "$receipt" 2>/dev/null || echo 0)
-
-if [ "$receipt_mtime" -le "$newest_src" ]; then
-  newest_file=$(git ls-files -- 'lib/*.ex' 'lib/*.exs' 'test/*.exs' 'native/*' 'priv/*' 'mix.exs' 'config/*' '.claude/**' 2>/dev/null \
-    | grep -v "^\.claude/receipts/" | while IFS= read -r f; do [ -f "$f" ] && echo "$(stat -f '%m' "$f") $f"; done | sort -rn | head -1 | cut -d' ' -f2-)
-  fail "gate receipt ($receipt, mtime $receipt_mtime) is OLDER than newest tracked source change ($newest_file, mtime $newest_src). The receipt does not certify this code."
-fi
 
 exit 0

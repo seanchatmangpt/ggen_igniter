@@ -277,9 +277,10 @@ defmodule Mix.Tasks.GgenIgniter.Sync do
   provenance): a template's frontmatter may declare a real shell command to
   run before (`sh_before:`) and/or after (`sh_after:`) that row's real
   `write_file!/3`/`inject_content!/5` call, executed via
-  `GgenIgniter.ShellHook.run/3` (`System.cmd("sh", ["-c", cmd], cd:
-  --manifest-dir/File.cwd!(), stderr_to_stdout: true)`, real timeout,
-  default 60s).
+  `GgenIgniter.ShellHook.run/3` (`sh -c <cmd>` with cwd
+  --manifest-dir/File.cwd!(), stderr merged, real timeout default 60s that
+  kills the whole process group via coreutils `timeout` or a perl
+  `setpgrp` fallback).
 
   **`--allow-sh` is required** (default `false`) whenever ANY resolved
   template's frontmatter sets `sh_before:`/`sh_after:` -- absent it, the

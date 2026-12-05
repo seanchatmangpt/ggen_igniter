@@ -1,5 +1,9 @@
 name: Risk Tier
 
+# SECURITY: this is a pull_request_target workflow (base-repo secrets + write token).
+# NEVER add actions/checkout of the PR head (github.event.pull_request.head.*) or run
+# any PR-supplied code/scripts here. Read PR data only via the API (gh api).
+
 # Lane L8 (2026-10-20): classify every PR's blast radius from changed paths
 # using the same weight table the landing pipeline's lib uses, and label the
 # PR `risk-tier-<low|medium|high>`.
@@ -24,26 +28,20 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Checkout (PR head, no credentials persisted)
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-
       - name: Classify risk tier from changed paths
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          git diff --name-only \
-            "${{ github.event.pull_request.base.sha }}"...HEAD \
-            > "$RUNNER_TEMP/changed-files.txt"
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' \
+            > "$RUNNER_TEMP/changed.tsv"
 
-          python3 - "$RUNNER_TEMP/changed-files.txt" \
-            "${{ github.event.pull_request.base.sha }}" <<'EOF' >> "$GITHUB_OUTPUT"
-          import subprocess, sys
+          python3 - "$RUNNER_TEMP/changed.tsv" <<'EOF' >> "$GITHUB_OUTPUT"
+          import sys
 
           # Same weight table lib uses: lib/=4 priv/=3 .github/=3 test/=1
           # docs/=0, unmatched=3. Total weight >= 10 => high.
@@ -51,15 +49,13 @@ jobs:
           DEFAULT_WEIGHT = 3
 
           with open(sys.argv[1]) as f:
-              files = [l.strip() for l in f if l.strip()]
+              rows = [l.rstrip("\n").split("\t") for l in f if l.strip()]
+          rows = [r + [""] * (3 - len(r)) for r in rows]
 
-          base = sys.argv[2]
-          name_status = subprocess.run(
-              ["git", "diff", "--name-status", base + "...HEAD"],
-              capture_output=True, text=True,
-          ).stdout.splitlines()
-          deleted = {l.split("\t", 1)[1] for l in name_status
-                     if l.startswith("D\t") and "\t" in l}
+          files = [r[1] for r in rows]
+          deleted = {r[1] for r in rows if r[0] == "removed"}
+          # The files API caps at 3000 entries; fail closed at the cap.
+          truncated = len(rows) >= 3000
 
           workflows_touched = any(p.startswith(".github/workflows/") for p in files)
           lib_deleted = any(p.startswith("lib/") for p in deleted)
@@ -69,7 +65,7 @@ jobs:
               for p in files
           )
 
-          if workflows_touched or lib_deleted or total >= 10:
+          if truncated or workflows_touched or lib_deleted or total >= 10:
               tier = "high"
           elif total >= 3:
               tier = "medium"

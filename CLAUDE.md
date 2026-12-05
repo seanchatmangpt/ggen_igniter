@@ -4,7 +4,7 @@ Guidance for agents in this repository.
 
 ## What this is
 
-Elixir bootstrap of [ggen](https://github.com/seanchatmangpt/ggen)'s ontology-to-code pipeline: `Ontology.load!/1` → `Engine.run/2` → `Render.render/2` → `Actuate.write_file!/3`, tracked by a reconciliation manifest so upstream renames are mechanically detected. The query engine is fixed to graphlaw (WebAssembly via wasmex, `GgenIgniter.Engine.Graphlaw`); there is no `--engine` flag. `native/ggen_graph_nif` (oxigraph) remains in the tree but is not a selectable engine; `Query.run/2` routes through `GgenIgniter.Query.Graphlaw`. `docs/status.md` marks IMPLEMENTED / PARTIAL_ALIVE / PLANNED; never claim an unverified status.
+Elixir bootstrap of [ggen](https://github.com/seanchatmangpt/ggen)'s ontology-to-code pipeline: `Ontology.load!/1` → `Query.run/2` (facade over `GgenIgniter.Query.Graphlaw.run/2`; the `GgenIgniter.Engine` behaviour is `prepare!/2` + `run/2`, resolved via `Engine.fetch!/1`) → `Render.render/2` → `Actuate.write_file!/3`, tracked by a reconciliation manifest so upstream renames are mechanically detected. The query engine is fixed to graphlaw (WebAssembly via wasmex, `GgenIgniter.Engine.Graphlaw`); there is no `--engine` flag. `native/ggen_graph_nif` (oxigraph) remains in the tree but is not a selectable engine; `Query.run/2` routes through `GgenIgniter.Query.Graphlaw`. `docs/status.md` marks IMPLEMENTED / PARTIAL_ALIVE / PLANNED; never claim an unverified status.
 
 ## Commands
 

@@ -93,7 +93,11 @@ defmodule GgenIgniter.MixProject do
         # Enumerated, justified suppressions -- see the file's header.
         ignore_warnings: ".dialyzer_ignore.exs"
       ],
-      elixirc_paths: elixirc_paths(Mix.env())
+      elixirc_paths: elixirc_paths(Mix.env()),
+      test_ignore_filters: [
+        ~r{^test/fixtures/},
+        ~r{^test/e2e/(lifecycle_test\.ex|run_e2e\.exs|support/)}
+      ]
     ]
   end
 
@@ -230,6 +234,8 @@ defmodule GgenIgniter.MixProject do
       # `mix new` consumer with `{:ggen_igniter, path: ...}` and neither
       # `:tesla` nor `:gno` in its own deps now runs `mix deps.get` + `mix
       # compile --warnings-as-errors` clean.
+      # Test-only use: only the ws5_contracts suite / doctor_fixes boundary
+      # tests exercise :gno; nothing in lib/ calls it.
       {:gno, "~> 0.1", optional: true},
       {:stream_data, "~> 1.2", only: [:dev, :test]},
       # Test-data generation. Tests assert STRUCTURAL properties (an event's
@@ -237,6 +243,7 @@ defmodule GgenIgniter.MixProject do
       # related to every event), so the literal values must not be load-
       # bearing -- generated names make an accidental pass on a hardcoded
       # string impossible.
+      # dev/test only: git dep, never ships in hex package
       {:faker,
        github: "elixirs/faker",
        ref: "f9d24dc23a1f7f5755cd13d1f70e2730ad4dd64f",

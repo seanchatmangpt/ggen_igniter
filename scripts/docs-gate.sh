@@ -251,12 +251,17 @@ fi
 log_header "Step 5: Test Suite & Chicago Discipline Verification"
 
 # Verify 0 mock libraries in test tree
-MOCK_MATCHES=$(grep -rnI --exclude-dir=target --exclude-dir=_build --exclude-dir=deps "Mock\|mock(\|patch(\|monkeypatch" test/ lib/ native/ 2>/dev/null | grep -v "vendored" | grep -v "disclosed" || true)
+MOCK_DIRS=()
+for d in test lib native; do [ -d "$d" ] && MOCK_DIRS+=("$d"); done
+MOCK_MATCHES=""
+if [ ${#MOCK_DIRS[@]} -gt 0 ]; then
+    MOCK_MATCHES=$(grep -rnI --exclude-dir=target --exclude-dir=_build --exclude-dir=deps "Mock\|mock(\|patch(\|monkeypatch" "${MOCK_DIRS[@]}" 2>/dev/null | grep -v "vendored" | grep -v "disclosed" || true)
+fi
 
 if [[ -z "$MOCK_MATCHES" ]]; then
     log_pass "Chicago test discipline verified: 0 mock/stub library usages detected."
 else
-    log_warn "Potential mock usages detected in tree:"
+    log_fail "Mock usages detected in tree (Chicago discipline violated):"
     echo "$MOCK_MATCHES"
 fi
 
