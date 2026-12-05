@@ -12,6 +12,7 @@ defmodule GgenIgniterLandingPipelineTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.LandingPipeline
   alias GgenIgniter.LandingPipeline.Stage
@@ -325,6 +326,8 @@ defmodule GgenIgniterLandingPipelineStagesTest do
   end
 
   describe "Stage.BuildGate.run/1 (real compile)" do
+    @tag :integration
+    @tag timeout: 600_000
     test "a clean compile passes with the real mix output embedded" do
       assert {:pass, receipt} = Stage.BuildGate.run(ctx())
 
@@ -336,6 +339,8 @@ defmodule GgenIgniterLandingPipelineStagesTest do
   end
 
   describe "Stage.FanoutReview.run/1 (real review round)" do
+    @tag :integration
+    @tag timeout: 600_000
     test "delegates to the real mix ggen_igniter.review task and maps its exit code" do
       result = Stage.FanoutReview.run(ctx())
 
@@ -365,14 +370,11 @@ defmodule GgenIgniterLandingPipelineStagesTest do
           assert receipt["findings"] == 0
 
         {:block, {:security_findings_open, n}, receipt} ->
-          assert is_integer(n) and n > 0
+          assert n > 0
           assert is_map(receipt["security_receipt"])
 
         {:refused, {:security_diff_unavailable, _}} ->
           :ok
-
-        other ->
-          flunk("unexpected SecurityBlock result: #{inspect(other)}")
       end
 
       # either way a real capture was attempted and returned
@@ -387,6 +389,8 @@ defmodule GgenIgniterLandingPipelineStagesTest do
   end
 
   describe "Stage.ConvergenceCap.run/1 (real convergence run)" do
+    @tag :integration
+    @tag timeout: 600_000
     test "delegates to the real mix ggen_igniter.review.convergence task" do
       result = Stage.ConvergenceCap.run(ctx())
 

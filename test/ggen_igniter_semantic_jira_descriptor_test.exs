@@ -8,6 +8,7 @@ defmodule GgenIgniter.SemanticJiraDescriptorTest do
   canonical semantic-jira-pack ontology (the gall pack no longer exists).
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.{Ontology, SemanticA2A, SemanticJira}
   alias GgenIgniter.SemanticJira.{Descriptor, Reconciler}

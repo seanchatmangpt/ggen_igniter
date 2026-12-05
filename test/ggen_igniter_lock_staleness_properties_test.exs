@@ -21,6 +21,7 @@ defmodule GgenIgniter.LockStalenessPropertiesTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
   use ExUnitProperties
 
   # async: false -- every case in this file writes/mtimes a real lock file at

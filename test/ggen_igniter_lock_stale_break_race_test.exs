@@ -16,6 +16,7 @@ defmodule GgenIgniterLockStaleBreakRaceTest do
 
   # async: false -- shares one real lock path per test and spawns real OS processes.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   @tasks 8
   @rounds 50

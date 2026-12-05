@@ -43,6 +43,7 @@ defmodule GgenIgniter.SyncControllerDelegationTest do
   """
   # async: false -- uses the global Mix.shell/captured IO/Mix tasks; real `mix`/`ggen` subprocesses share this checkout's _build/dev; global telemetry/registered-process state.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Controller
 

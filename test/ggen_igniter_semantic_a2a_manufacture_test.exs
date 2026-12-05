@@ -23,6 +23,7 @@ defmodule GgenIgniter.SemanticA2AManufactureTest do
 
   # async: false -- mutates global Application/System env; real `mix`/`ggen` subprocesses share this checkout's _build/dev.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   import Igniter.Test
 

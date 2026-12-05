@@ -46,6 +46,7 @@ defmodule GgenIgniter.ReconcileReactorCompensationTelemetryTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Manifest
   alias GgenIgniter.Reactors.CompensationTelemetryMiddleware

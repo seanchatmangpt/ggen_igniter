@@ -18,6 +18,7 @@ defmodule GgenIgniter.DoctrineHddlPackTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Query.Oxigraph
   alias Mix.Tasks.GgenIgniter.Sync

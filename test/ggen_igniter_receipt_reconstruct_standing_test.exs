@@ -28,6 +28,7 @@ defmodule GgenIgniter.ReceiptReconstructStandingTest do
 
   # async: false -- global telemetry/registered-process state.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Manifest
   alias GgenIgniter.Reactors.ReconcileReactor

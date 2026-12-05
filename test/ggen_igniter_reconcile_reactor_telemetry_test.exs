@@ -18,6 +18,7 @@ defmodule GgenIgniter.ReconcileReactorTelemetryTest do
   # (ETS-backed), so attaching/detaching concurrently across async tests
   # risks one test's handler receiving another test's events.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Reactors.ReconcileReactor
 

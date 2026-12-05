@@ -7,6 +7,7 @@ defmodule GgenIgniter.ManifestExportTest do
   returned/printed bytes and exit statuses. No doubles.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.{Manifest, ManifestExport, Receipt}
 

@@ -13,6 +13,7 @@ defmodule GgenIgniterAgentGuardTest do
   standing comes from a stand-in is exactly the failure its own header records.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   # ---------------------------------------------------------------- contracts
   # Upstream CONTRACT (Claude Code PreToolUse protocol), not test data: the

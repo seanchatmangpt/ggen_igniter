@@ -17,6 +17,7 @@ defmodule GgenIgniter.GallTicketTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   @moduletag timeout: 600_000
 

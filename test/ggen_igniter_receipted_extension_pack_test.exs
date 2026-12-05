@@ -17,6 +17,7 @@ defmodule GgenIgniter.ReceiptedExtensionPackTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
   # async: false -- compiles modules into the global code server and shares Ash config.
 
   @pack "receipted-extension-pack"

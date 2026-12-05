@@ -10,6 +10,7 @@ defmodule GgenIgniter.EpochConfigMigrationsTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.EpochFreshness
   alias GgenIgniter.EpochWatermark

@@ -11,6 +11,7 @@ defmodule GgenIgniterPackLockTest do
   mocks, stubs or interaction assertions.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.PackLock
   alias GgenIgniter.Receipt

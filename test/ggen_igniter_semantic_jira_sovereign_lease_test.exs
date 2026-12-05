@@ -11,6 +11,7 @@ defmodule GgenIgniter.SemanticJira.SovereignLeaseTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Ontology
   alias GgenIgniter.Query

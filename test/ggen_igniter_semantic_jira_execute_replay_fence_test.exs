@@ -12,6 +12,7 @@ defmodule GgenIgniter.SemanticJira.ExecuteReplayFenceTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.{Execute, TargetPack, TransitionLog}
 

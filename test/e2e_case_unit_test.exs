@@ -9,6 +9,7 @@ defmodule GgenIgniter.E2eCaseUnitTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   use GgenIgniter.E2e.Case
 

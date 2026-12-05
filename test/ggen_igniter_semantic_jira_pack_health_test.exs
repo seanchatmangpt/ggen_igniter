@@ -16,6 +16,7 @@ defmodule GgenIgniter.SemanticJira.PackHealthTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   @pack_dir "priv/ggen/semantic-jira-pack"
 

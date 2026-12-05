@@ -27,6 +27,7 @@ defmodule GgenIgniterPackageAshFreeTest do
   Tagged `:package` (the build takes a few seconds).
   """
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   @moduletag :package
 

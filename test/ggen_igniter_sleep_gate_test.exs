@@ -6,6 +6,7 @@ defmodule GgenIgniterSleepGateTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SleepGate
 

@@ -13,6 +13,7 @@ defmodule GgenIgniter.SemanticJiraProjectionTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.PackLock
   alias GgenIgniter.SemanticJira.{Execute, Projection, TransitionLog}

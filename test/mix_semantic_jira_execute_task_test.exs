@@ -23,6 +23,7 @@ defmodule MixSemanticJiraExecuteTaskTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.{Cli, Descriptor, TargetPack, TransitionLog}
 

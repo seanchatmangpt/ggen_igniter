@@ -24,6 +24,7 @@ defmodule GgenIgniter.SemanticJiraOriginGuardTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.{SemanticA2A, SemanticJira}
   alias GgenIgniter.SemanticJira.{Authority, Cli, Descriptor, Prose}

@@ -14,6 +14,7 @@ defmodule GgenIgniter.SemanticJiraExecuteTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Reconcile
   alias GgenIgniter.SemanticJira.{Descriptor, Execute, Reconciler, TargetPack, TransitionLog}

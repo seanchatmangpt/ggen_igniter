@@ -19,6 +19,7 @@ defmodule GgenIgniter.SemanticJiraReconcileTaskTest do
   of any collaborator: every step that consumes it is the real code.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.{Cli, Descriptor, TransitionLog}
 

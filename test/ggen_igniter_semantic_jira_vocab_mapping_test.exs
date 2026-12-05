@@ -11,6 +11,7 @@ defmodule GgenIgniter.SemanticJiraVocabMappingTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Ontology
   alias GgenIgniter.SemanticJira.Shacl

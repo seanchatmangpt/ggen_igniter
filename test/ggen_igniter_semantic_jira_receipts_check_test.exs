@@ -12,6 +12,7 @@ defmodule GgenIgniter.SemanticJira.ReceiptsCheckTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.Bootstrap.Receipts
   alias GgenIgniter.SemanticJira.RProjection

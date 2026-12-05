@@ -21,6 +21,7 @@ defmodule GgenIgniter.IgniterTaskPackTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
   # async: false -- shells out to `mix` against one shared _build root.
 
   @pack "priv/ggen/igniter-task-pack"

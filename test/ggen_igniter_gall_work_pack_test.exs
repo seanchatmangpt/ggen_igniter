@@ -12,6 +12,7 @@ defmodule GgenIgniter.GallWorkPackTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   @pack_dir Path.join([__DIR__, "..", "priv", "ggen", "gall_work"])
   @pack_ontology Path.join(@pack_dir, "ontology.ttl")

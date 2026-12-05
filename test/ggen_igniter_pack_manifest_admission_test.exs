@@ -24,6 +24,7 @@ defmodule GgenIgniter.PackManifestAdmissionTest do
 
   # async: false -- runs the real ReconcileReactor, whose CompensationTelemetryMiddleware bumps one global ETS counter table (:ggen_igniter_compensation_counters); flipping to async raised ArgumentError "table identifier does not refer to an existing ETS table" (ERRC 2026-09-28).
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.{Ontology, Pack}
   alias GgenIgniter.Pack.Manifest

@@ -42,6 +42,7 @@ defmodule GgenIgniter.ArtifactIdentityTest do
 
   # async: false -- UNCLASSIFIED (no global-state marker found; not yet proven safe to run concurrently -- flip candidate).
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.ArtifactIdentity, as: AI
   alias GgenIgniter.Reactors.ReconcileReactor

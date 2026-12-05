@@ -52,6 +52,7 @@ defmodule GgenIgniter.AshInstallAlignmentTest do
   apply.
   """
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   import ExUnit.CaptureIO
   import Igniter.Test

@@ -46,6 +46,7 @@ defmodule GgenIgniterFortune5ReadyTaskTest do
 
   # async: false -- real `mix`/`ggen` subprocesses share this checkout's _build/dev.
   use ExUnit.Case, async: false
+  @moduletag :integration
   import Igniter.Test
 
   @bundle_path Path.join(__DIR__, "fixtures/fortune5_ready/bundle.json")

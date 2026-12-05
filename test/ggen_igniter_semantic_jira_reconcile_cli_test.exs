@@ -5,6 +5,7 @@ defmodule GgenIgniter.SemanticJiraReconcileCliTest do
   ndjson ledger and the real friday work-order fixture.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.{Cli, TransitionLog}
 

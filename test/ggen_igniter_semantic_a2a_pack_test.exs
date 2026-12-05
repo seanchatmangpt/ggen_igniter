@@ -15,6 +15,7 @@ defmodule GgenIgniter.SemanticA2APackTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.{Ontology, Query, SemanticA2A}
   alias GgenIgniter.SemanticJira.Shacl

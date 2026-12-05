@@ -18,6 +18,7 @@ defmodule GgenIgniter.SemanticJiraFrontierOriginTest do
   # async: false -- the subprocess test runs `mix` in this checkout, and the
   # bootstrap test builds a real git repository.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Ontology
   alias GgenIgniter.SemanticJira

@@ -17,6 +17,7 @@ defmodule GgenIgniter.ControllerTest do
   collaborators.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Controller
 

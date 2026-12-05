@@ -30,6 +30,7 @@ defmodule GgenIgniterLockContentionTest do
 
   # async: false -- UNCLASSIFIED (no global-state marker found; not yet proven safe to run concurrently -- flip candidate).
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   @tag :tmp_dir
   test "exactly one of two concurrent Task.async acquirers wins the real file lock", %{

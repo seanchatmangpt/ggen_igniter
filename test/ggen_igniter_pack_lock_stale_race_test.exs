@@ -5,6 +5,7 @@ defmodule GgenIgniter.PackLockStaleRaceTest do
   (no lost update) and leave no lockdir behind.
   """
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.PackLock
 

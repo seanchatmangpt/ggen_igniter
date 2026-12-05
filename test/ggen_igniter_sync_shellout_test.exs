@@ -6,9 +6,10 @@ defmodule GgenIgniterSyncShelloutTest do
   (`docs/jira/v26.9.1/04-SYNC-SHELLOUT-AND-VERIFY.md`).
 
   No `Mock`/`mock(`/`patch(`/`monkeypatch` anywhere in this file. Real
-  `System.cmd/3` shellouts to a real, external `ggen` binary (skipped with a
-  named, visible reason when it is not on `PATH` -- never silently
-  substituted with a mock, per the global `testing-chicago-style.md` rule),
+  `System.cmd/3` shellouts to a real, external `ggen` binary (tests tagged
+  `:requires_ggen`: excluded with a printed `LOUD_SKIP` line by
+  `test/test_helper.exs` when the binary is absent, and flunked instead under
+  CI or `GGEN_REQUIRE=1` -- never silently undefined or mock-substituted),
   real scratch consumer-project fixtures built under `System.tmp_dir!()`
   (mountable by this machine's `ggen` -> `docker run -v $PWD:/workspace`
   wrapper -- confirmed by hand: `/tmp` itself is NOT shared into the
@@ -20,8 +21,22 @@ defmodule GgenIgniterSyncShelloutTest do
   """
   # async: false -- real `mix`/`ggen` subprocesses share this checkout's _build/dev.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   @pack_dir Path.join(__DIR__, "fixtures/sync_verify/pack")
+
+  # Tests tagged :requires_ggen are excluded (with a LOUD_SKIP line) by
+  # test/test_helper.exs when `ggen` is absent and neither CI nor GGEN_REQUIRE=1
+  # is set. When they do run without the binary, they flunk here.
+  setup context do
+    if context[:requires_ggen] && System.find_executable("ggen") == nil do
+      flunk(
+        "prerequisite missing: `ggen` binary not on PATH (CI/GGEN_REQUIRE=1 makes this fatal)"
+      )
+    end
+
+    :ok
+  end
 
   defp scratch_project_dir(tag) do
     Path.join(
@@ -111,69 +126,57 @@ defmodule GgenIgniterSyncShelloutTest do
       refute File.exists?(Path.join(dir, "hello.txt"))
     end
 
+    @tag :requires_ggen
     test "real invocation and capture against a real ggen binary, pinned to the fixture's own cwd" do
-      if System.find_executable("ggen") do
-        dir = scratch_project_dir("real")
-        write_project!(dir, @ontology_with_required)
-        on_exit(fn -> File.rm_rf!(dir) end)
+      dir = scratch_project_dir("real")
+      write_project!(dir, @ontology_with_required)
+      on_exit(fn -> File.rm_rf!(dir) end)
 
-        assert {:ok, output} = GgenIgniter.SyncShellout.run(dir)
-        assert output =~ "hello.txt"
+      assert {:ok, output} = GgenIgniter.SyncShellout.run(dir)
+      assert output =~ "hello.txt"
 
-        # Proves cd: genuinely pinned execution to the fixture project root,
-        # not this test's own process cwd -- the real output file exists at
-        # the fixture path and nowhere else.
-        assert File.exists?(Path.join(dir, "hello.txt"))
-        assert File.read!(Path.join(dir, "hello.txt")) =~ "hello-world"
-        refute File.exists?(Path.join(File.cwd!(), "hello.txt"))
-      else
-        IO.puts(
-          "SKIPPED: \"real invocation and capture against a real ggen binary\" -- " <>
-            "no `ggen` binary on PATH (named, visible skip, no mock substitution)."
-        )
-      end
+      # Proves cd: genuinely pinned execution to the fixture project root,
+      # not this test's own process cwd -- the real output file exists at
+      # the fixture path and nowhere else.
+      assert File.exists?(Path.join(dir, "hello.txt"))
+      assert File.read!(Path.join(dir, "hello.txt")) =~ "hello-world"
+      refute File.exists?(Path.join(File.cwd!(), "hello.txt"))
     end
 
+    @tag :requires_ggen
     test "a real nonzero exit (malformed ggen.toml) is surfaced as a typed error, not swallowed" do
-      if System.find_executable("ggen") do
-        dir = scratch_project_dir("broken")
-        File.mkdir_p!(dir)
-        on_exit(fn -> File.rm_rf!(dir) end)
+      dir = scratch_project_dir("broken")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
 
-        # Deliberately malformed: [project] table present but no
-        # project.version -- confirmed by hand (see this ticket's own
-        # investigation) to make the real ggen binary refuse with
-        # FM-CONFIG-101 (ambiguous schema) and a nonzero exit code.
-        File.write!(Path.join(dir, "ggen.toml"), """
-        [project]
-        name = "gi04-broken-fixture"
+      # Deliberately malformed: [project] table present but no
+      # project.version -- confirmed by hand (see this ticket's own
+      # investigation) to make the real ggen binary refuse with
+      # FM-CONFIG-101 (ambiguous schema) and a nonzero exit code.
+      File.write!(Path.join(dir, "ggen.toml"), """
+      [project]
+      name = "gi04-broken-fixture"
 
-        [ontology]
-        source = "ontology.ttl"
+      [ontology]
+      source = "ontology.ttl"
 
-        [generation]
-        output_dir = "."
+      [generation]
+      output_dir = "."
 
-        [[generation.rules]]
-        name = "hello"
-        query = { inline = "SELECT * WHERE { ?s ?p ?o }" }
-        template = { file = "templates/hello.tera" }
-        output_file = "hello.txt"
-        """)
+      [[generation.rules]]
+      name = "hello"
+      query = { inline = "SELECT * WHERE { ?s ?p ?o }" }
+      template = { file = "templates/hello.tera" }
+      output_file = "hello.txt"
+      """)
 
-        File.write!(Path.join(dir, "ontology.ttl"), @ontology_with_required)
+      File.write!(Path.join(dir, "ontology.ttl"), @ontology_with_required)
 
-        assert {:error, {code, output}} = GgenIgniter.SyncShellout.run(dir)
-        assert is_integer(code)
-        assert code != 0
-        assert output =~ "config error" or output =~ "CONFIG"
-        refute File.exists?(Path.join(dir, "hello.txt"))
-      else
-        IO.puts(
-          "SKIPPED: \"a real nonzero exit is surfaced as a typed error\" -- " <>
-            "no `ggen` binary on PATH (named, visible skip, no mock substitution)."
-        )
-      end
+      assert {:error, {code, output}} = GgenIgniter.SyncShellout.run(dir)
+      assert is_integer(code)
+      assert code != 0
+      assert output =~ "config error" or output =~ "CONFIG"
+      refute File.exists?(Path.join(dir, "hello.txt"))
     end
   end
 
@@ -215,31 +218,31 @@ defmodule GgenIgniterSyncShelloutTest do
                {:error, :upstream_failed}
     end
 
-    if System.find_executable("ggen") do
-      test "generated-and-gate-verified is a distinct, pattern-matchable success from generated-only" do
-        dir = scratch_project_dir("orchestrator_ok")
-        write_project!(dir, @ontology_with_required)
-        on_exit(fn -> File.rm_rf!(dir) end)
+    @tag :requires_ggen
+    test "generated-and-gate-verified is a distinct, pattern-matchable success from generated-only" do
+      dir = scratch_project_dir("orchestrator_ok")
+      write_project!(dir, @ontology_with_required)
+      on_exit(fn -> File.rm_rf!(dir) end)
 
-        assert {:ok, %{sync: sync_output, gates: gate_results}} =
-                 GgenIgniter.SyncVerify.run(dir, @pack_dir)
+      assert {:ok, %{sync: sync_output, gates: gate_results}} =
+               GgenIgniter.SyncVerify.run(dir, @pack_dir)
 
-        assert is_binary(sync_output)
+      assert is_binary(sync_output)
 
-        assert gate_results == [
-                 {"thing_present", :pass},
-                 {"required_field_present", :pass}
-               ]
-      end
+      assert gate_results == [
+               {"thing_present", :pass},
+               {"required_field_present", :pass}
+             ]
+    end
 
-      test "a sync success followed by a gate failure is distinguishable from a sync failure" do
-        dir = scratch_project_dir("orchestrator_gate_fail")
-        write_project!(dir, @ontology_without_required)
-        on_exit(fn -> File.rm_rf!(dir) end)
+    @tag :requires_ggen
+    test "a sync success followed by a gate failure is distinguishable from a sync failure" do
+      dir = scratch_project_dir("orchestrator_gate_fail")
+      write_project!(dir, @ontology_without_required)
+      on_exit(fn -> File.rm_rf!(dir) end)
 
-        assert GgenIgniter.SyncVerify.run(dir, @pack_dir) ==
-                 {:error, {:gate_failed, "required_field_present"}}
-      end
+      assert GgenIgniter.SyncVerify.run(dir, @pack_dir) ==
+               {:error, {:gate_failed, "required_field_present"}}
     end
   end
 end

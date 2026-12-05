@@ -24,6 +24,7 @@ defmodule MixGgenIgniterReviewPipelineTaskTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   @task "ggen_igniter.review.pipeline"
 

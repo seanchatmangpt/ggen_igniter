@@ -12,6 +12,7 @@ defmodule GgenIgniter.PackFetchTest do
   registries.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.Pack
 

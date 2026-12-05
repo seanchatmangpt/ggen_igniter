@@ -7,6 +7,7 @@ defmodule GgenIgniter.PackLockOwnerlessTest do
   behavior of a real filesystem lock.
   """
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.PackLock
 

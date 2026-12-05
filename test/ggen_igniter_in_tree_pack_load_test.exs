@@ -13,6 +13,7 @@ defmodule GgenIgniter.InTreePackLoadTest do
        ≥1 `templates/*.{eex,tmpl}` — the sync discovery surface.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.{Pack, PackCatalog}
 

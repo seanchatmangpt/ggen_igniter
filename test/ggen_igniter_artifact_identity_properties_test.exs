@@ -18,6 +18,7 @@ defmodule GgenIgniter.ArtifactIdentityPropertiesTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
   use ExUnitProperties
 
   alias GgenIgniter.ArtifactIdentity, as: AI

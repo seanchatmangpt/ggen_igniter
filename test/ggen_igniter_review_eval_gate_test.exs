@@ -1,5 +1,6 @@
 defmodule GgenIgniter.ReviewEval.GateTest do
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   @moduledoc """
   Chicago-style: real synthetic git repo fixture (real git commands), real

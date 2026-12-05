@@ -33,6 +33,7 @@ defmodule GgenIgniter.SyncInProcessDispatchTest do
   """
   # async: false -- mutates global Application/System env; uses the global Mix.shell/captured IO/Mix tasks; real `mix`/`ggen` subprocesses share this checkout's _build/dev.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   import ExUnit.CaptureIO
 

@@ -96,11 +96,11 @@ excludes = []
 ci? = System.get_env("CI") not in [nil, "", "false", "0"]
 
 qlever_reachable? =
-  not ci? and
+  not ci? and Code.ensure_loaded?(GgenIgniter.Query.Qlever) and
     try do
       graph = GgenIgniter.Ontology.load!("config/gno/test/store.ttl")
-      store = GgenIgniter.Query.Qlever.load_store!(graph, "http://example.com/Qlever")
-      GgenIgniter.Query.Qlever.run(store, "SELECT ?s WHERE { ?s ?p ?o } LIMIT 1")
+      store = apply(GgenIgniter.Query.Qlever, :load_store!, [graph, "http://example.com/Qlever"])
+      apply(GgenIgniter.Query.Qlever, :run, [store, "SELECT ?s WHERE { ?s ?p ?o } LIMIT 1"])
       true
     rescue
       _ -> false
@@ -122,10 +122,11 @@ excludes = if qlever_reachable?, do: excludes, else: [:requires_qlever_server | 
 # in this repo); the exclusion is loud in ExUnit's "Excluding tags" line.
 ash_r2rml_fixture_readable? =
   match?(
-    {:ok, _},
+    {:ok, :ok},
     File.open(
       Path.expand("~/ash_r2rml/priv/ontologies/fortune5/operational_shapes.ttl"),
-      [:read]
+      [:read],
+      fn _ -> :ok end
     )
   )
 
@@ -156,8 +157,10 @@ excludes = if postgres_reachable?, do: excludes, else: [:postgres | excludes]
 # exclude, never fail. Probe both hosts used by PackFetchTest; CI short-
 # circuits like qlever (hosted runners often block/throttle outbound HTTPS
 # under load). Opt back in with `mix test --include requires_network`.
+fast_lane? = System.get_env("GGEN_TEST_FULL") in [nil, "", "0", "false"]
+
 network_reachable? =
-  not ci? and
+  not ci? and not fast_lane? and
     try do
       {:ok, _} = Application.ensure_all_started(:inets)
       {:ok, _} = Application.ensure_all_started(:ssl)
@@ -181,6 +184,30 @@ network_reachable? =
 
 excludes = if network_reachable?, do: excludes, else: [:requires_network | excludes]
 
+# Real external `ggen` binary (`:requires_ggen`, test/ggen_igniter_sync_shellout_test.exs).
+# Missing binary: under CI or GGEN_REQUIRE=1 the tag stays INCLUDED so each tagged test
+# flunks in its own setup (never silently undefined); otherwise the tag is excluded with
+# a printed LOUD_SKIP line naming the prerequisite.
+ggen_required? =
+  ci? or System.get_env("GGEN_REQUIRE") not in [nil, "", "false", "0"]
+
+excludes =
+  cond do
+    System.find_executable("ggen") != nil ->
+      excludes
+
+    ggen_required? ->
+      excludes
+
+    true ->
+      IO.puts(
+        "LOUD_SKIP: tests tagged :requires_ggen excluded -- prerequisite: `ggen` binary " <>
+          "on PATH (set GGEN_REQUIRE=1 to make their absence a failure)"
+      )
+
+      [:requires_ggen | excludes]
+  end
+
 # Fast lane (ERRC 2026-09-28, docs/jira/v26.9.28/ci-runtime-errc.md): tests tagged
 # `:integration` (real `mix`/`ggen` subprocesses, real git repos; they dominate
 # wall-clock) are excluded from a plain `mix test` and run with
@@ -195,6 +222,19 @@ excludes =
   else
     excludes
   end
+
+# Live `zcode-cli` + `AshA2A.Execution.PPlan` + `AshPPlan.Standing.SjBridge` test
+# (`test/ggen_igniter/semantic_jira/llm_bridge_test.exs`): requires an external
+# live `zcode` LLM round-trip AND `AshA2A.Execution.PPlan.available?() == true`
+# (the hex `ash_a2a` 26.9.31 dep does not include `AshA2A.Execution.PPlan`).
+zcode_live_ready? =
+  not ci? and not fast_lane? and
+    Code.ensure_loaded?(AshA2A.Execution.PPlan) and
+    apply(AshA2A.Execution.PPlan, :available?, []) and
+    Code.ensure_loaded?(GgenIgniter.SemanticJira.LlmBridge) and
+    GgenIgniter.SemanticJira.LlmBridge.zcode_executable() != nil
+
+excludes = if zcode_live_ready?, do: excludes, else: [:zcode_live | excludes]
 
 # MERGE with what `mix test` already put in :exclude (e.g. `--only`'s `:test`
 # exclusion, `--exclude foo`); a plain `ExUnit.configure(exclude: ...)` would

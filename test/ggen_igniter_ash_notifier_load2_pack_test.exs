@@ -38,6 +38,7 @@ defmodule GgenIgniter.AshNotifierLoad2PackTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   @pack_dir Path.join([__DIR__, "..", "priv", "ggen", "ash-notifier-load2-pack"])
   @ontology_path Path.join(@pack_dir, "ontology.ttl")

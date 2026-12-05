@@ -14,6 +14,7 @@ defmodule GgenIgniter.SemanticJiraTransitionLogConcurrencyTest do
   at run time instead of calling it unconditionally.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.TransitionLog
 

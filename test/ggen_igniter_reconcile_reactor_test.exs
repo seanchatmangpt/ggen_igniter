@@ -36,6 +36,7 @@ defmodule GgenIgniter.ReconcileReactorTest do
 
   # async: false -- mutates global Application/System env.
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.Controller
   alias GgenIgniter.Manifest

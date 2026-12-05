@@ -12,6 +12,7 @@ defmodule GgenIgniter.EngineRegistryTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.EngineComparisonReport
   alias GgenIgniter.EngineComparisonReport.CandidateResult

@@ -7,6 +7,7 @@ defmodule GgenIgniter.SecurityGateTest do
   checkout's build tree.
   """
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   alias GgenIgniter.TaskContract
 

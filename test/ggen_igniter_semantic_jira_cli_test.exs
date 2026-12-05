@@ -9,6 +9,7 @@ defmodule GgenIgniter.SemanticJiraCliTest do
   No doubles: every assertion is on the returned/printed JSON or on disk.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira
   alias GgenIgniter.SemanticJira.{Cli, TransitionLog}

@@ -14,6 +14,7 @@ defmodule GgenIgniter.LockHeartbeatTest do
   """
 
   use ExUnit.Case, async: false
+  @moduletag :integration
 
   # async: false -- writes/touches a real lock file at a fixed real path per
   # test, same rationale as ggen_igniter_lock_staleness_properties_test.exs.

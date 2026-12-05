@@ -10,6 +10,7 @@ defmodule GgenIgniter.SemanticJiraCompleteTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SemanticJira.{Complete, TransitionLog}
 

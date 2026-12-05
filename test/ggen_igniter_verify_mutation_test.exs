@@ -13,6 +13,7 @@ defmodule GgenIgniterVerifyMutationTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.VerifyMutation
 

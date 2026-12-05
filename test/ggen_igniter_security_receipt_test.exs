@@ -6,6 +6,7 @@ defmodule GgenIgniter.SecurityReceiptTest do
   real ledger bytes from two independent runs — no doubles anywhere.
   """
   use ExUnit.Case, async: true
+  @moduletag :integration
 
   alias GgenIgniter.SecurityReview
   alias GgenIgniter.SecurityReview.Receipt

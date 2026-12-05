@@ -67,6 +67,7 @@ defmodule GgenIgniter.FullPipelinePropertiesTest do
   """
 
   use ExUnit.Case, async: true
+  @moduletag :integration
   use ExUnitProperties
 
   alias GgenIgniter.{Actuate, Frontmatter, Render}
