@@ -97,6 +97,7 @@
         "GOAL_INCOMPLETE",
         "GOAL_ROOT",
         "GRAPHLAW_WASM_ARTIFACT_MISSING",
+        "GRAPHLAW_WASM_SHA256_MISMATCH",
         "INITIAL_STATE_MISSING",
         "INPUT_INVALID",
         "INPUT_UNREADABLE",
@@ -128,6 +129,7 @@
         "ORDER_ABSENT",
         "ORIGIN",
         "ORIGIN_AUTHORITY_MISSING",
+        "OUTPUT_BOUNDS",
         "OUTPUT_DRIFT",
         "PACKAGE_DIGEST_MISMATCH",
         "PACK_DIGEST_MISMATCH",
@@ -700,6 +702,15 @@
       "example": "REFUSED:GRAPHLAW_WASM_ARTIFACT_MISSING path=priv/graphlaw_wasm.wasm"
     },
     {
+      "code": "GRAPHLAW_WASM_SHA256_MISMATCH",
+      "family": "graphlaw_engine",
+      "retryable": false,
+      "owner": "GgenIgniter.Engine.Graphlaw",
+      "fix_hint": "Restore or rebuild priv/graphlaw_wasm.wasm so its SHA-256 matches the pinned digest, or set Application env :ggen_igniter, :graphlaw_wasm_path to an explicit override.",
+      "broken_term": "R_missing_identity",
+      "example": "REFUSED:GRAPHLAW_WASM_SHA256_MISMATCH path=priv/graphlaw_wasm.wasm expected=... actual=..."
+    },
+    {
       "code": "SPARQL_EXISTS_UNSUPPORTED",
       "family": "gate_verify_engine",
       "retryable": true,
@@ -995,6 +1006,15 @@
       "fix_hint": "Work order lacks an origin authority.",
       "broken_term": "R_missing_authority",
       "example": "REFUSED:ORIGIN_AUTHORITY_MISSING <detail>"
+    },
+    {
+      "code": "OUTPUT_BOUNDS",
+      "family": "fmam_wafer",
+      "retryable": false,
+      "owner": "GgenIgniter.FmamWafer",
+      "fix_hint": "WASM wafer returned out_ptr/out_len exceeding linear memory or max wafer bounds; the Wasmex Store was discarded.",
+      "broken_term": "mu_unlawful",
+      "example": "REFUSED:OUTPUT_BOUNDS out_ptr=0 out_len=0 mem_size=0"
     },
     {
       "code": "OUTPUT_DRIFT",
