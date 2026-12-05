@@ -49,8 +49,8 @@ flowchart TD
 ### Stage 1: Initial Ontology & Resource Generation
 - **Ontology**: `test/fixtures/ash-lifecycle-pack/ontology.ttl` (v1)
 - **Sync**:
-  - `mix ggen_igniter.sync --pack ash-lifecycle-pack:resource --ontology ontology.ttl --engine sparql`
-  - `mix ggen_igniter.sync --pack ash-lifecycle-pack:domain --ontology ontology.ttl --engine sparql`
+  - `mix ggen_igniter.sync --pack ash-lifecycle-pack:resource --ontology ontology.ttl`
+  - `mix ggen_igniter.sync --pack ash-lifecycle-pack:domain --ontology ontology.ttl`
 - **Assertions**:
   - Output files exist: `ticket.ex`, `customer.ex`, `support.ex`.
   - AST validity verified via `Code.string_to_quoted!/1`.

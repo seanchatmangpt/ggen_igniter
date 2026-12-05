@@ -13,9 +13,9 @@ Each row closes only with real pasted output; a run that cannot refuse is a VACU
 
 | id | falsifier (from PRD §7 / RESTART_HANDOFF §4) | status | run-when-green command | close condition |
 |----|----------------------------------------------|--------|------------------------|-----------------|
-| F1 | reference receipt replays with `\|Δ\|=0`; a mutated artifact that still admits violates F1 | OPEN | `mix ggen_igniter.replay` (against the reference receipt; then shim-court: mutate one artifact byte, replay must REFUSE) | replay exit 0 with zero delta on clean subject AND typed refusal on the mutated subject |
+| F1 | reference receipt replays with `\|Δ\|=0`; a mutated artifact that still admits violates F1 | OPEN | `mix ggen_igniter.replay <receipt_file>` (against the reference receipt; then shim-court: mutate one artifact byte, replay must REFUSE) | replay exit 0 with zero delta on clean subject AND typed refusal on the mutated subject |
 | F2 | post-watermark unattributed edit to `config/**/*.exs` or `priv/repo/migrations/**/*.exs` must refuse (REFUSED_*, exit ≠ 0) | OPEN | `mix ggen_igniter.epoch.check` (post-watermark fixture edit in `config/`), plus `test/ggen_igniter_epoch_config_migrations_test.exs` | REFUSED_* verdict, exit 1; a clean compile of the unattributed edit = F2 violated |
-| F3 | `mix ggen_igniter.review_eval.gate` exits 1 with an open blocking finding in `docs/REVIEW_STATE.md` | OPEN | seed an open blocker row in `docs/REVIEW_STATE.md`, then `mix ggen_igniter.review_eval.gate` | exit 1 with open blocker; exit 0 with open blocker = F3 violated |
+| F3 | `mix ggen_igniter.review_eval.gate --run-receipt <path>` gates incident-eval recall/surface regression against `.ggen_igniter/review-evals/baseline.json` (while diff-level posted findings exit 1 via `mix ggen_igniter.review`; no Mix task reads `docs/REVIEW_STATE.md`) | OPEN | supply a run receipt regressing recall or per-surface recall beyond `--surface-tolerance` to `mix ggen_igniter.review_eval.gate --run-receipt <path>` (and run `mix ggen_igniter.review` on a diff with a posted finding) | gate exits 1 on recall/surface regression (and `mix ggen_igniter.review` exits 1 on posted findings); exit 0 on a regressed receipt = F3 violated |
 | F4 | a diff containing a planted secret exits 5 SECURITY_BLOCKED via `mix ggen_igniter.security_review` | OPEN | plant a secret in a scratch diff, `mix ggen_igniter.security_review` (also `test/ggen_igniter_security_gate_test.exs`) | exit 5 + SECURITY_BLOCKED envelope; clean landing of the secret diff = F4 violated |
 
 ## F2 measurement seed (lane C18, v26.10.20)
@@ -48,10 +48,11 @@ this ledger follows the on-disk charter).
 | TR-05 | Receipt integrity: sha256-only via `Receipt.compute_receipt_hash/1`; zero non-sha256 hash families in the receipt path | grep `lib/**` for BLAKE3/other hash families = zero matches; schema + round-trip test green | WIRED — confirmed on disk: `hash_entries/1` returns `"sha256:" <> hex_sha256(digest)` (`lib/ggen_igniter/receipt.ex:398-407`); no BLAKE3 token in the receipt path | `lib/ggen_igniter/receipt.ex`; `priv/schema/receipt.schema.json`; `test/ggen_igniter_receipt_schema_test.exs` | zero-match grep stands after any future hash-path edit |
 | — | (supplementary, per dispatch) security task halt contract | `security_blocked -> halt(5)` | WIRED — confirmed on disk (`lib/mix/tasks/ggen_igniter.security_review.ex:108`; every real exit path ends in `System.halt/1`, lines 2, 107-108, 187) | same file, comment block lines 1-8 | stands while the exit contract holds; falsified by a clean landing of a secret-bearing diff (see F4) |
 
-Note on the dispatch's `--engine` probe: `test/support/semantic_a2a_manufactured.ex`
-contains no `--engine` flag and no "engine" token at all (grep zero matches,
-137 lines). Its real `mix ggen_igniter.sync` subprocess (lines 73-89) passes
-`--pack/--out/--manifest-dir/--verify-cwd` only, so the engine is whatever the
-pack pipeline defaults to (oxigraph NIF per repo config) — the "--engine passes"
-claim is UNVERIFIED for this file as written; the flag would have to be added to
-the subprocess argv to be exercised there.
+Note on the `--engine` probe: `test/support/semantic_a2a_manufactured.ex`
+contains no `--engine` flag and no "engine" token at all (lines 73-89 pass
+`--pack/--out/--manifest-dir/--verify-cwd` only). Per commit `b514bf5`, the
+`--engine` flag was removed and the engine is fixed to `"graphlaw"`
+(`GgenIgniter.Engine.fixed/0` in `lib/ggen_igniter/engine.ex`), with passing
+`--engine` failing closed as an invalid invocation
+(`test/ggen_igniter_sync_graphlaw_cli_test.exs:72-83`), so
+`semantic_a2a_manufactured.ex` intentionally omits `--engine`.
