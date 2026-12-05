@@ -77,7 +77,6 @@ defmodule GgenIgniterReviewTallyTest do
   describe "Tally.tally/2" do
     test "survivors are :posted, others :suppressed, both sorted" do
       f1 = finding()
-      f2 = finding()
 
       f2 =
         Finding.new(

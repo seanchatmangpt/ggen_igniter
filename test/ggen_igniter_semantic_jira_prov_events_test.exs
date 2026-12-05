@@ -239,9 +239,7 @@ defmodule GgenIgniter.SemanticJiraProvEventsTest do
       assert ProvEvents.validate(graph).conforms
     end
 
-    test "pre-L3 events (no epoch/vc) still project and conform, byte-identically old-shaped", %{
-      dir: dir
-    } do
+    test "pre-L3 events (no epoch/vc) still project and conform, byte-identically old-shaped" do
       old = %{
         "seq" => 1,
         "identity" => "OLD",

@@ -41,7 +41,7 @@ defmodule GgenIgniter.AiroRiskDescriptionTest do
   test "TTL file exists and is non-empty" do
     assert File.exists?(@ttl_path), "missing #{@ttl_path}"
     content = File.read!(@ttl_path)
-    byte_size(content) > 2_000
+    assert byte_size(content) > 2_000
   end
 
   test "parses structurally: prefixes declared, braces/semicolons balanced" do

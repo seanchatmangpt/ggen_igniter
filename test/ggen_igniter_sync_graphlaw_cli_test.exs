@@ -69,10 +69,7 @@ defmodule GgenIgniter.SyncGraphlawCliTest do
       assert root_dir != nil
     end
 
-    test "passing the removed --engine flag is an invalid invocation (fail-closed)",
-         %{
-           root_dir: root_dir
-         } = ctx do
+    test "passing the removed --engine flag is an invalid invocation (fail-closed)", ctx do
       {output, exit_code} =
         System.cmd(
           "mix",
