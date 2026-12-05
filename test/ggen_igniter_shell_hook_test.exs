@@ -1,12 +1,12 @@
 defmodule GgenIgniter.ShellHookTest do
   @moduledoc """
-  Chicago-style: real `sh -c` subprocesses via `System.cmd/3`, real
-  `Task.async/1`/`Task.yield/2`/`Task.shutdown/2` timeout, no mocking
-  anywhere. `GgenIgniter.ShellHook.run/3` is the single function under
+  Chicago-style: real `sh -c` subprocesses (via `System.cmd/3` under the
+  coreutils `timeout` wrapper, or an Erlang `Port` under `perl setpgrp` with a
+  process-group KILL on the deadline), no mocking anywhere. `GgenIgniter.ShellHook.run/3` is the single function under
   test.
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   doctest GgenIgniter.ShellHook
 
   alias GgenIgniter.ShellHook
@@ -59,6 +59,66 @@ defmodule GgenIgniter.ShellHookTest do
       # Real proof this test is fast, not just correct: it must return well
       # before the real `sleep 5` would have finished on its own.
       assert elapsed_us < 2_000_000
+    end
+  end
+
+  describe "run/3 (timeout leaves no orphan, V2611-107)" do
+    @no_group_killer System.find_executable("timeout") == nil and
+                       System.find_executable("gtimeout") == nil and
+                       System.find_executable("perl") == nil
+    @no_perl System.find_executable("perl") == nil
+
+    @tag skip: @no_group_killer && "neither timeout/gtimeout nor perl on PATH"
+    test "a backgrounded grandchild of a timed-out command is killed too" do
+      assert_grandchild_killed([])
+    end
+
+    @tag skip: @no_perl && "perl not on PATH"
+    test "forced fallback (timeout_wrapper: :none) kills the grandchild via process group" do
+      assert_grandchild_killed(timeout_wrapper: :none)
+    end
+
+    @tag skip: @no_perl && "perl not on PATH"
+    test "fallback keeps a command's own exit 124 as :sh_exit" do
+      assert {:error, {:sh_exit, 124, _}} =
+               ShellHook.run("exit 124", File.cwd!(), timeout_wrapper: :none)
+    end
+
+    test "timeout_ms below 1 is clamped, not crashed" do
+      assert {:error, :sh_timeout} = ShellHook.run("sleep 5", File.cwd!(), timeout_ms: 0)
+    end
+  end
+
+  defp assert_grandchild_killed(extra_opts) do
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "ggen_igniter_shell_hook_orphan_#{System.unique_integer([:positive])}"
+      )
+
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    assert {:error, :sh_timeout} =
+             ShellHook.run(
+               "sleep 30 & echo $! > child.pid; wait",
+               dir,
+               [timeout_ms: 500] ++ extra_opts
+             )
+
+    pid = dir |> Path.join("child.pid") |> File.read!() |> String.trim()
+    deadline = System.monotonic_time(:millisecond) + 5_000
+    assert wait_dead?(pid, deadline), "grandchild #{pid} still alive after timeout"
+  end
+
+  # Bounded poll on the real observable (`kill -0`), deadline-checked.
+  defp wait_dead?(pid, deadline) do
+    {_, status} = System.cmd("kill", ["-0", pid], stderr_to_stdout: true)
+
+    cond do
+      status != 0 -> true
+      System.monotonic_time(:millisecond) >= deadline -> false
+      true -> wait_dead?(pid, deadline)
     end
   end
 

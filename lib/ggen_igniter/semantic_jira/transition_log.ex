@@ -85,6 +85,10 @@ defmodule GgenIgniter.SemanticJira.TransitionLog do
   @file_extensions ~w(.ndjson .jsonl)
   @lock_attempts 500
   @lock_sleep_ms 10
+  # An exclusive-create claim/lock file older than this (mtime vs unix clock)
+  # belongs to a crashed writer and may be reaped once by the next append.
+  @stale_claim_ms 60_000
+  @stale_lock_ms 60_000
 
   @doc "Resolves whether `path` is a `:dir` or a `:file` ledger (see the moduledoc)."
   @spec kind(Path.t()) :: :dir | :file
@@ -411,8 +415,15 @@ defmodule GgenIgniter.SemanticJira.TransitionLog do
   # claim (one writer owns an event; duplicates wait for its file) and a
   # per-seq claim (one writer owns a seq). The event file itself is written to
   # a temp name and renamed, so readers never observe a partial file.
-  defp claim_digest(dir, event) do
-    marker = Path.join(dir, "digest-#{String.slice(event["event_digest"], 7, 64)}.claim")
+  #
+  # A digest claim whose owner crashed before writing the event leaves a claim
+  # with no event. A claim file whose mtime is older than `@stale_claim_ms` is
+  # reaped (removed) by the next append and the claim retried exactly once; a
+  # younger claim that still shows no event after the await window is the typed
+  # refusal `{:error, {:stale_claim, digest}}`, never a `nil` "recorded" event.
+  defp claim_digest(dir, event, reaped? \\ false) do
+    digest = event["event_digest"]
+    marker = Path.join(dir, "digest-#{String.slice(digest, 7, 64)}.claim")
 
     case File.open(marker, [:write, :exclusive]) do
       {:ok, io} ->
@@ -420,18 +431,39 @@ defmodule GgenIgniter.SemanticJira.TransitionLog do
         write(dir, event, next_seq(dir))
 
       {:error, :eexist} ->
-        await(dir, event["event_digest"], 500)
+        cond do
+          not reaped? and stale?(marker, @stale_claim_ms) and is_nil(find(read_dir(dir), digest)) ->
+            File.rm(marker)
+            claim_digest(dir, event, true)
+
+          true ->
+            deadline = System.monotonic_time(:millisecond) + @lock_attempts * @lock_sleep_ms
+            await(dir, digest, 500, deadline)
+        end
     end
   end
 
-  defp await(dir, digest, 0), do: {:ok, find(read_dir(dir), digest), :already_recorded}
+  # True when `path` exists and its mtime is older than `limit_ms` (unix clock).
+  defp stale?(path, limit_ms) do
+    case File.stat(path, time: :posix) do
+      {:ok, %File.Stat{mtime: mtime}} -> System.os_time(:millisecond) - mtime * 1000 > limit_ms
+      _ -> false
+    end
+  end
 
-  defp await(dir, digest, tries) do
+  defp await(dir, digest, tries, deadline) do
     case find(read_dir(dir), digest) do
+      nil when tries <= 0 ->
+        {:error, {:stale_claim, digest}}
+
       nil ->
-        # SLEEP-CLASS: POLL-STEP
-        Process.sleep(10)
-        await(dir, digest, tries - 1)
+        if System.monotonic_time(:millisecond) >= deadline do
+          {:error, {:stale_claim, digest}}
+        else
+          # SLEEP-CLASS: POLL-STEP
+          Process.sleep(10)
+          await(dir, digest, tries - 1, deadline)
+        end
 
       existing ->
         {:ok, existing, :already_recorded}
@@ -518,11 +550,23 @@ defmodule GgenIgniter.SemanticJira.TransitionLog do
     {:ok, stamped, :appended}
   end
 
-  defp with_lock(lock, 0, _fun), do: {:error, {:ledger_locked, lock}}
-
+  # The lock file records `<os pid> <unix ms>` of its owner. A lock whose mtime
+  # is older than `@stale_lock_ms` is an orphan of a crashed writer: it is
+  # removed once and the acquire retried; otherwise the wait is bounded by both
+  # attempt count and wall-clock deadline (`@lock_attempts * @lock_sleep_ms`) so
+  # heavy CPU load never stretches a single wait past `@stale_lock_ms` and ends
+  # in `{:ledger_locked, path}`.
   defp with_lock(lock, attempts, fun) do
+    deadline = System.monotonic_time(:millisecond) + attempts * @lock_sleep_ms
+    with_lock(lock, attempts, deadline, fun, false)
+  end
+
+  defp with_lock(lock, 0, _deadline, _fun, _reaped?), do: {:error, {:ledger_locked, lock}}
+
+  defp with_lock(lock, attempts, deadline, fun, reaped?) do
     case File.open(lock, [:write, :exclusive]) do
       {:ok, io} ->
+        IO.write(io, "#{System.pid()} #{System.os_time(:millisecond)}\n")
         File.close(io)
 
         try do
@@ -532,9 +576,19 @@ defmodule GgenIgniter.SemanticJira.TransitionLog do
         end
 
       {:error, :eexist} ->
-        # SLEEP-CLASS: POLL-STEP
-        Process.sleep(@lock_sleep_ms)
-        with_lock(lock, attempts - 1, fun)
+        cond do
+          not reaped? and stale?(lock, @stale_lock_ms) ->
+            File.rm(lock)
+            with_lock(lock, attempts, deadline, fun, true)
+
+          System.monotonic_time(:millisecond) >= deadline ->
+            {:error, {:ledger_locked, lock}}
+
+          true ->
+            # SLEEP-CLASS: POLL-STEP
+            Process.sleep(@lock_sleep_ms)
+            with_lock(lock, attempts - 1, deadline, fun, reaped?)
+        end
     end
   end
 end

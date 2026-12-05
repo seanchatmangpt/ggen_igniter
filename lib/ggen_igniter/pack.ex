@@ -811,10 +811,13 @@ defmodule GgenIgniter.Pack do
   # VERSION, CHECKSUM, metadata.config, and contents.tar.gz -- the last of
   # these is the real gzipped source tree. Unpack the outer tar to a scratch
   # dir, then extract contents.tar.gz into `dest`.
-  defp extract_hex_tarball!(body, dest) do
+  @doc false
+  @spec extract_hex_tarball!(binary(), String.t()) :: String.t()
+  def extract_hex_tarball!(body, dest) do
     with_scratch_dir(fn scratch ->
       outer = Path.join(scratch, "pack.tar")
       File.write!(outer, body)
+      check_tar_entries!(outer, [])
       :ok = :erl_tar.extract(to_charlist(outer), [{:cwd, to_charlist(scratch)}])
 
       contents_gz = Path.join(scratch, "contents.tar.gz")
@@ -823,12 +826,381 @@ defmodule GgenIgniter.Pack do
         raise "hex tarball did not contain contents.tar.gz -- unexpected Hex package format"
       end
 
+      check_tar_entries!(contents_gz, [:compressed])
       File.rm_rf!(dest)
       File.mkdir_p!(dest)
       :ok = :erl_tar.extract(to_charlist(contents_gz), [{:cwd, to_charlist(dest)}, :compressed])
     end)
 
     dest
+  end
+
+  @doc false
+  # V2611-527: explicit entry-path check, independent of OTP's extractor
+  # path-safety. Refuses (ArgumentError, before anything is extracted) any
+  # entry that is absolute or has a `..` segment.
+  #
+  # Also scans the raw ustar headers (typeflag byte 156: `1` hard link, `2`
+  # symlink; linkname bytes 157..256, GNU `K` long linkname honored) because
+  # `:erl_tar.table/2` does not expose link targets; a link whose target is
+  # absolute or resolves outside the extraction root is refused ("unsafe link
+  # target"); intra-tree `..` (e.g. `../shared`) is allowed. A truncated or
+  # desynced archive (declared size beyond the remaining bytes, trailing partial
+  # header, no all-zero block pair) raises "truncated/desynced tar". Gunzip is
+  # capped at 512 MiB.
+  @spec check_tar_entries!(String.t(), list()) :: :ok
+  def check_tar_entries!(archive, tar_opts) do
+    raw = File.read!(archive)
+    # The inflate cap runs first: neither the raw scan nor `:erl_tar.table/2`
+    # may see an uncapped inflate.
+    raw = if :compressed in tar_opts, do: bounded_gunzip!(raw), else: raw
+
+    scan_link_blocks(raw, %{
+      long_link: nil,
+      long_name: nil,
+      pax: %{},
+      global: %{},
+      links: MapSet.new()
+    })
+
+    case :erl_tar.table(to_charlist(archive), tar_opts) do
+      {:ok, names} ->
+        Enum.each(names, fn name ->
+          name = to_string(name)
+
+          if Path.type(name) != :relative or ".." in Path.split(name) do
+            raise ArgumentError, "refusing archive: unsafe entry path #{inspect(name)}"
+          end
+        end)
+
+        :ok
+
+      {:error, reason} ->
+        raise ArgumentError, "refusing archive: #{inspect(reason)}"
+    end
+  end
+
+  @max_inflated_bytes 512 * 1024 * 1024
+
+  # Gunzip with a hard output cap (gzip-bomb fence): `:zlib.safeInflate/2` is
+  # driven chunk by chunk and the running output size is checked each step.
+  # A second gzip member is a parser differential (zlib stops after the first,
+  # other readers may continue): the final 8 bytes of the file must be the
+  # first member's own trailer (CRC32, ISIZE), else the archive is refused.
+  @doc false
+  @spec bounded_gunzip!(binary(), pos_integer()) :: binary()
+  def bounded_gunzip!(gz, max \\ @max_inflated_bytes) do
+    z = :zlib.open()
+
+    try do
+      :ok = :zlib.inflateInit(z, 31)
+      out = inflate_loop(z, :zlib.safeInflate(z, gz), [], 0, max)
+      check_single_member!(gz, out)
+      out
+    rescue
+      e in ErlangError ->
+        raise ArgumentError, "refusing archive: invalid gzip stream #{inspect(e.original)}"
+    after
+      :zlib.close(z)
+    end
+  end
+
+  # OTP's :zlib does not report how many input bytes the first gzip member
+  # consumed, so exact consumption is derived from the member trailer instead:
+  # the trailer `<<crc32, isize>>` of the inflated output must be the FIRST
+  # occurrence of that 8-byte pattern in the input and must end the input. Any
+  # appended member/data places the real trailer before the end of the input,
+  # so the first occurrence is then not at `size - 8`. Residual: a deflate
+  # stream that itself contains the 8-byte trailer pattern earlier (~2^-64 for
+  # non-adversarial data) is refused as a false positive; never a false accept.
+  defp check_single_member!(gz, out) do
+    size = byte_size(gz)
+    isize = rem(byte_size(out), 4_294_967_296)
+    crc = :erlang.crc32(out)
+    trailer = <<crc::little-32, isize::little-32>>
+
+    ok? =
+      size >= 18 and
+        match?({q, 8} when q + 8 == size, :binary.match(gz, trailer, scope: {10, size - 10}))
+
+    unless ok? do
+      raise ArgumentError, "refusing archive: trailing gzip member or data after first member"
+    end
+  end
+
+  @max_stalled_inflates 8
+
+  defp inflate_loop(z, step, acc, total, max, stalled \\ 0)
+
+  defp inflate_loop(z, {status, out}, acc, total, max, stalled) do
+    added = IO.iodata_length(out)
+    total = total + added
+
+    if total > max do
+      raise ArgumentError,
+            "refusing archive: inflated size exceeds #{max} bytes"
+    end
+
+    acc = [acc | out]
+    stalled = if added == 0, do: stalled + 1, else: 0
+
+    case status do
+      :finished ->
+        IO.iodata_to_binary(acc)
+
+      :continue when stalled > @max_stalled_inflates ->
+        raise ArgumentError, "refusing archive: truncated gzip stream"
+
+      :continue ->
+        inflate_loop(z, :zlib.safeInflate(z, []), acc, total, max, stalled)
+    end
+  end
+
+  # Raw ustar walk. Honors, in precedence order (pax > GNU long > ustar field):
+  # pax `x` (next entry) / `g` (global) extended headers (`path`, `linkpath`,
+  # `size`), GNU `L`/`K` long name/linkname, and the ustar `prefix` field
+  # (bytes 345..500, only when the magic is `ustar\0`). Sizes may be octal or
+  # GNU base-256; a negative or `+`/`-`-signed size is refused with a typed
+  # ArgumentError, never a MatchError.
+  defp scan_link_blocks(<<header::binary-size(512), rest::binary>>, st) do
+    if header == <<0::size(4096)>> do
+      # End-of-archive: a zero block followed by nothing, a short tail, or more
+      # zero blocks (GNU tar accepts a single zero block). Nonzero bytes after
+      # the terminator are refused.
+      if all_zero?(rest) do
+        :ok
+      else
+        raise ArgumentError, "refusing archive: nonzero data after end-of-archive"
+      end
+    else
+      typeflag = :binary.at(header, 156)
+      meta = Map.merge(st.global, st.pax)
+      size = entry_size!(header, typeflag, meta)
+      data_len = div(size + 511, 512) * 512
+      {data, after_data} = split_data(rest, data_len)
+      payload = binary_part(data, 0, min(size, byte_size(data)))
+      fresh = %{st | long_link: nil, long_name: nil, pax: %{}}
+
+      case typeflag do
+        ?x ->
+          scan_link_blocks(after_data, %{st | pax: Map.merge(st.pax, parse_pax!(payload))})
+
+        ?g ->
+          scan_link_blocks(after_data, %{st | global: Map.merge(st.global, parse_pax!(payload))})
+
+        ?K ->
+          scan_link_blocks(after_data, %{st | long_link: cstr(payload)})
+
+        ?L ->
+          scan_link_blocks(after_data, %{st | long_name: cstr(payload)})
+
+        _ ->
+          check_raw_entry!(header, typeflag, meta, st, after_data, fresh)
+      end
+    end
+  end
+
+  # Empty remainder (no terminator) or a trailing partial header: refused.
+  defp scan_link_blocks(_short_or_empty, _st),
+    do: raise(ArgumentError, "refusing archive: truncated/desynced tar")
+
+  defp all_zero?(<<0::64, rest::binary>>), do: all_zero?(rest)
+  defp all_zero?(<<0, rest::binary>>), do: all_zero?(rest)
+  defp all_zero?(<<>>), do: true
+  defp all_zero?(_), do: false
+
+  defp check_raw_entry!(header, typeflag, meta, st, after_data, fresh) do
+    name = meta["path"] || st.long_name || ustar_name(header)
+
+    if Path.type(name) != :relative or ".." in Path.split(name) do
+      raise ArgumentError, "refusing archive: unsafe entry path #{inspect(name)}"
+    end
+
+    fresh =
+      if typeflag in [?1, ?2] do
+        target = meta["linkpath"] || st.long_link || header |> binary_part(157, 100) |> cstr()
+        check_link_target!(target, name, typeflag, st.links)
+
+        if typeflag == ?2,
+          do: %{fresh | links: MapSet.put(fresh.links, normalize_path(name))},
+          else: fresh
+      else
+        fresh
+      end
+
+    scan_link_blocks(after_data, fresh)
+  end
+
+  defp normalize_path(name) do
+    name |> Path.split() |> Enum.reject(&(&1 == ".")) |> Enum.join("/")
+  end
+
+  defp ustar_name(header) do
+    name = header |> binary_part(0, 100) |> cstr()
+
+    prefix =
+      if binary_part(header, 257, 6) == "ustar\0",
+        do: header |> binary_part(345, 155) |> cstr(),
+        else: ""
+
+    if prefix == "", do: name, else: prefix <> "/" <> name
+  end
+
+  # Data length of the entry. The header field is always validated. Links and
+  # directories (`1`/`2`/`5`) carry no data (0). Metadata entries (`x`/`g`/`L`/
+  # `K`) use their own header size and are never overridden by pax. Only
+  # regular-file-like entries honor a pax `size` override.
+  defp entry_size!(header, typeflag, meta) do
+    hdr = header |> binary_part(124, 12) |> parse_size!()
+
+    cond do
+      typeflag in [?1, ?5] and hdr != 0 ->
+        raise ArgumentError,
+              "refusing archive: hard link or directory header with nonzero size #{hdr}"
+
+      typeflag in [?1, ?2, ?5] ->
+        0
+
+      typeflag in [?x, ?g, ?L, ?K] ->
+        hdr
+
+      is_binary(meta["size"]) ->
+        parse_decimal_size!(meta["size"])
+
+      true ->
+        hdr
+    end
+  end
+
+  defp parse_decimal_size!(s) do
+    case Integer.parse(s) do
+      {n, ""} when n >= 0 -> n
+      _ -> raise ArgumentError, "refusing archive: invalid pax size #{inspect(s)}"
+    end
+  end
+
+  # pax records: "<len> <key>=<value>\n", <len> counting the whole record.
+  defp parse_pax!(<<>>), do: %{}
+
+  defp parse_pax!(data) do
+    with [len_str, _] <- :binary.split(data, " "),
+         {len, ""} <- Integer.parse(len_str),
+         true <- len > byte_size(len_str) + 1 and len <= byte_size(data),
+         <<record::binary-size(^len), rest::binary>> = data,
+         body = binary_part(record, byte_size(len_str) + 1, len - byte_size(len_str) - 1),
+         [key, value] <- :binary.split(strip_one_newline(body), "=") do
+      # later records override earlier ones
+      Map.put_new(parse_pax!(rest), key, value)
+    else
+      _ -> raise ArgumentError, "refusing archive: malformed pax header"
+    end
+  end
+
+  # pax terminates a record with exactly one "\n"; a value may itself end in "\n".
+  defp strip_one_newline(body) do
+    size = byte_size(body)
+
+    if size > 0 and :binary.last(body) == ?\n,
+      do: binary_part(body, 0, size - 1),
+      else: body
+  end
+
+  # Declared data longer than the remaining bytes is truncation/desync.
+  defp split_data(rest, len) when byte_size(rest) >= len do
+    <<data::binary-size(^len), tail::binary>> = rest
+    {data, tail}
+  end
+
+  defp split_data(_rest, _len),
+    do: raise(ArgumentError, "refusing archive: truncated/desynced tar")
+
+  # GNU base-256: first byte 0x80 = positive; 0xFF = negative (refused); any
+  # other high-bit-set lead byte (0x81..0xFE) is refused.
+  defp parse_size!(<<0xFF, _::binary>> = field),
+    do: raise(ArgumentError, "refusing archive: negative size field #{inspect(field)}")
+
+  defp parse_size!(<<0x80, rest::binary>>) do
+    bits = bit_size(rest)
+    <<n::size(^bits)>> = rest
+    n
+  end
+
+  defp parse_size!(<<lead, _::binary>> = field) when lead > 0x80,
+    do:
+      raise(ArgumentError, "refusing archive: unsupported base-256 size field #{inspect(field)}")
+
+  defp parse_size!(field) do
+    text = field |> cstr() |> String.trim()
+
+    cond do
+      text == "" ->
+        0
+
+      String.starts_with?(text, ["-", "+"]) ->
+        raise ArgumentError, "refusing archive: signed size field #{inspect(text)}"
+
+      true ->
+        case Integer.parse(text, 8) do
+          {n, ""} -> n
+          _ -> raise ArgumentError, "refusing archive: invalid size field #{inspect(text)}"
+        end
+    end
+  end
+
+  defp cstr(bin) do
+    case :binary.split(bin, <<0>>) do
+      [s | _] -> s
+    end
+  end
+
+  # A link target is refused when absolute or when it escapes the extraction
+  # root. Symlink targets resolve against the entry's own directory (so an
+  # intra-tree `../shared` from `repo/sub/link` is fine); hard-link targets are
+  # archive-root-relative, so they resolve against the root.
+  #
+  # Also refused: a target that traverses a symlink recorded earlier in the
+  # archive (so `r/d/up -> ../..` then `r/e -> d/up/..` cannot walk out), and,
+  # for symlinks, a `..` segment that follows a non-`..` segment in the target
+  # (conservative: the lexical resolution above is only sound without links).
+  defp check_link_target!(target, name, typeflag, links) do
+    base = if typeflag == ?2, do: name |> Path.dirname() |> Path.split(), else: []
+    segs = Path.split(target)
+
+    if Path.type(target) != :relative or (dotdot_after_name?(segs) and typeflag == ?2) or
+         walk_target(base ++ segs, links) != :ok do
+      raise ArgumentError, "refusing archive: unsafe link target #{inspect(target)}"
+    end
+  end
+
+  defp dotdot_after_name?(segs) do
+    segs
+    |> Enum.drop_while(&(&1 in ["..", "."]))
+    |> Enum.any?(&(&1 == ".."))
+  end
+
+  defp walk_target(segments, links) do
+    segments
+    |> Enum.reduce_while([], fn
+      ".", stack ->
+        {:cont, stack}
+
+      "..", [] ->
+        {:halt, :escape}
+
+      "..", [_ | stack] ->
+        {:cont, stack}
+
+      seg, stack ->
+        stack = [seg | stack]
+
+        if MapSet.member?(links, stack |> Enum.reverse() |> Enum.join("/")),
+          do: {:halt, :through_link},
+          else: {:cont, stack}
+    end)
+    |> case do
+      stack when is_list(stack) -> :ok
+      other -> other
+    end
   end
 
   @doc false
@@ -850,6 +1222,7 @@ defmodule GgenIgniter.Pack do
       File.write!(archive, body)
       extracted = Path.join(scratch, "extracted")
       File.mkdir_p!(extracted)
+      check_tar_entries!(archive, [:compressed])
 
       case :erl_tar.extract(to_charlist(archive), [
              {:cwd, to_charlist(extracted)},

@@ -22,7 +22,7 @@ defmodule GgenIgniter.ShellHook do
   It is a plain subprocess-execution primitive: given a command string and
   a working directory, run it for real and report back the real exit code
   and combined stdout+stderr. `Mix.Tasks.GgenIgniter.Sync.run_via_reactor/3`,
-  `Mix.Tasks.GgenIgniter.Sync.run_pipeline!/3`, and
+  `GgenIgniter.Reactors.ReconcileReactor.run/1`, and
   `GgenIgniter.Reactors.ReconcileReactor`'s `:render`/`actuate_one/2` are
   where the real `--allow-sh` fail-closed gate, the per-row/per-target
   failure-tolerance policy, and `GgenIgniter.Receipt.commands` population
@@ -31,8 +31,7 @@ defmodule GgenIgniter.ShellHook do
 
   ## Real subprocess, real timeout
 
-  `System.cmd("sh", ["-c", cmd], cd: project_dir, stderr_to_stdout: true)`
-  runs the command for real, through a real POSIX shell (`sh -c`), with
+  `sh -c <cmd>` runs the command for real, through a real POSIX shell, with
   stderr merged into the same output stream `Mix.Tasks.GgenIgniter.Doctor`'s
   own `System.cmd/3` call sites already merge (`check_qlever_reachable/2`
   et al.) -- same convention, not a new one.
@@ -49,16 +48,42 @@ defmodule GgenIgniter.ShellHook do
   `System.cmd/3` call in a real `Task.async/1` + `Task.yield/2`/
   `Task.shutdown/2` timeout (the standard Elixir `Task` idiom for a
   boundable blocking call), defaulting to #{60_000}ms
-  (`timeout_ms/0`), overridable via `opts[:timeout_ms]`.
+  (`default_timeout_ms/0`), overridable via `opts[:timeout_ms]` (clamped to
+  at least 1ms; the wrapper's seconds argument to at least 0.001).
+
+  Two timeout paths, both killing grandchildren:
+
+    * coreutils `timeout`/`gtimeout` on PATH: it kills the process group
+      (`-k 1`). Exit 124/137 is reported as `:sh_timeout` only when the wall
+      clock also reached the deadline; a command's own early exit 124/137 stays
+      `{:sh_exit, code, out}`. Residual ambiguity: a command that exits 124/137
+      by itself at/after the deadline is read as a timeout.
+    * no wrapper (or `timeout_wrapper: :none`): the command runs via
+      `perl -e 'setpgrp(0,0); exec @ARGV' sh -c <cmd>` in an Erlang port; at
+      the deadline `kill -s KILL -- -<os_pid>` kills the whole group (exit
+      status checked; on failure a single-pid KILL is attempted). A command's
+      own exit 124 is always `:sh_exit` here. Without perl too, a plain
+      `sh -c` under a Task deadline is used and grandchildren may orphan.
+
+  With a `timeout` wrapper and perl both present, the wrapper itself also runs
+  in its own process group, so the grace-period backstop kills the group too.
+
+  Caveats: a child that calls `setsid`/`setpgrp` itself escapes the group kill
+  and may orphan; if the port is already closed when its pid is queried
+  (`Port.info/2` returns nil) no kill is attempted, since the child has exited
+  and its buffered output/exit status are drained normally. Without perl, the
+  wrapped and plain paths cannot kill grandchildren on a backstop/deadline.
   """
 
   @default_timeout_ms 60_000
+  @timeout_grace_ms 5_000
 
   @typedoc """
   `{:ok, combined_output}` on a real zero exit; `{:error, {:sh_exit, code,
   combined_output}}` on a real nonzero exit; `{:error, :sh_timeout}` when
-  the command did not finish within `opts[:timeout_ms]` (the process is
-  killed via `Task.shutdown/2`'s real `:brutal_kill`, not left running).
+  the command did not finish within `opts[:timeout_ms]` (its whole process
+  group is killed, not left running; see the moduledoc). `run/3` also takes
+  `timeout_wrapper: :none` to force the perl process-group path.
   """
   @type result ::
           {:ok, String.t()}
@@ -87,14 +112,74 @@ defmodule GgenIgniter.ShellHook do
   """
   @spec run(String.t(), String.t(), keyword()) :: result()
   def run(cmd, project_dir, opts \\ []) when is_binary(cmd) and is_binary(project_dir) do
-    timeout_ms = Keyword.get(opts, :timeout_ms, @default_timeout_ms)
+    timeout_ms = max(Keyword.get(opts, :timeout_ms, @default_timeout_ms), 1)
 
+    exe =
+      case Keyword.get(opts, :timeout_wrapper, :auto) do
+        :none -> nil
+        _auto -> timeout_executable()
+      end
+
+    case exe do
+      nil -> run_group(cmd, project_dir, timeout_ms)
+      exe -> run_wrapped(exe, cmd, project_dir, timeout_ms)
+    end
+  end
+
+  # Coreutils `timeout` owns the deadline and kills the child's process group
+  # (exit 124, or 137 when `-k` escalates to KILL); the Task deadline only
+  # backstops it after a grace period. A 124/137 exit counts as a timeout only
+  # when the wall clock also reached the deadline, so a command that exits 124
+  # on its own early stays a `:sh_exit`.
+  defp run_wrapped(exe, cmd, project_dir, timeout_ms) do
+    secs = :erlang.float_to_binary(max(timeout_ms / 1000, 0.001), decimals: 3)
+    started = System.monotonic_time(:millisecond)
+
+    case System.find_executable("perl") do
+      nil -> run_wrapped_task(exe, cmd, secs, project_dir, timeout_ms, started)
+      perl -> run_wrapped_group(perl, exe, cmd, secs, project_dir, timeout_ms, started)
+    end
+  end
+
+  # The wrapper itself runs in its own process group, so if the wrapper hangs
+  # past the grace deadline the backstop kills the whole group (wrapper and
+  # grandchildren), not just the Erlang port.
+  defp run_wrapped_group(perl, exe, cmd, secs, project_dir, timeout_ms, started) do
+    {port, os_pid} =
+      open_group(
+        perl,
+        ["-e", "setpgrp(0,0); exec @ARGV", exe, "-k", "1", secs, "sh", "-c", cmd],
+        project_dir
+      )
+
+    deadline = System.monotonic_time(:millisecond) + timeout_ms + @timeout_grace_ms
+
+    case collect(port, os_pid, deadline, []) do
+      {:error, {:sh_exit, code, output}} when code in [124, 137] ->
+        if System.monotonic_time(:millisecond) - started >= timeout_ms,
+          do: {:error, :sh_timeout},
+          else: {:error, {:sh_exit, code, output}}
+
+      other ->
+        other
+    end
+  end
+
+  defp run_wrapped_task(exe, cmd, secs, project_dir, timeout_ms, started) do
     task =
       Task.async(fn ->
-        System.cmd("sh", ["-c", cmd], cd: project_dir, stderr_to_stdout: true)
+        System.cmd(exe, ["-k", "1", secs, "sh", "-c", cmd],
+          cd: project_dir,
+          stderr_to_stdout: true
+        )
       end)
 
-    case Task.yield(task, timeout_ms) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, timeout_ms + @timeout_grace_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {output, code}} when code in [124, 137] ->
+        if System.monotonic_time(:millisecond) - started >= timeout_ms,
+          do: {:error, :sh_timeout},
+          else: {:error, {:sh_exit, code, output}}
+
       {:ok, {output, 0}} ->
         {:ok, output}
 
@@ -102,16 +187,142 @@ defmodule GgenIgniter.ShellHook do
         {:error, {:sh_exit, code, output}}
 
       {:exit, reason} ->
-        # A real, unlikely crash inside the `Task.async/1` closure itself
-        # (e.g. `sh` genuinely missing from `$PATH`, which raises an
-        # `ErlangError` inside `System.cmd/3`) rather than a nonzero exit
-        # from the command it ran -- reported honestly as a distinct
-        # `:crashed` "code" so a caller inspecting the reason never confuses
-        # it with a real shell exit status.
         {:error, {:sh_exit, :crashed, inspect(reason)}}
 
       nil ->
         {:error, :sh_timeout}
     end
+  end
+
+  # No timeout binary: run under its own process group via perl (`setpgrp`
+  # then `exec`, so the OS pid of the port equals the group id) and on the
+  # deadline kill the whole group, grandchildren included. Without perl, falls
+  # back to a plain `sh -c` under a Task deadline (grandchildren may orphan).
+  defp run_group(cmd, project_dir, timeout_ms) do
+    case System.find_executable("perl") do
+      nil -> run_plain(cmd, project_dir, timeout_ms)
+      perl -> run_perl(perl, cmd, project_dir, timeout_ms)
+    end
+  end
+
+  defp run_perl(perl, cmd, project_dir, timeout_ms) do
+    {port, os_pid} =
+      open_group(perl, ["-e", "setpgrp(0,0); exec @ARGV", "sh", "-c", cmd], project_dir)
+
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    collect(port, os_pid, deadline, [])
+  end
+
+  # `Port.info(port, :os_pid)` is nil when the port already closed (the child
+  # exited before we asked); the exit_status/data messages are still in the
+  # mailbox, so `collect/4` drains them, and `os_pid == nil` means there is no
+  # group left to kill.
+  defp open_group(exe, args, project_dir) do
+    port =
+      Port.open({:spawn_executable, exe}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        :hide,
+        {:cd, project_dir},
+        {:args, args}
+      ])
+
+    os_pid =
+      case Port.info(port, :os_pid) do
+        {:os_pid, pid} -> pid
+        nil -> nil
+      end
+
+    {port, os_pid}
+  end
+
+  defp kill_group(_port, nil), do: :ok
+
+  defp kill_group(port, os_pid) do
+    # A closed port means the os_pid may already be recycled: skip both kills.
+    if Port.info(port) == nil do
+      :ok
+    else
+      case safe_kill(["-s", "KILL", "--", "-#{os_pid}"]) do
+        :ok ->
+          :ok
+
+        :failed ->
+          # Group already gone or not a group leader: single-pid kill, but only
+          # while the pid is still this port's own (else the pid may be recycled).
+          if Port.info(port, :os_pid) == {:os_pid, os_pid} do
+            safe_kill(["-s", "KILL", "#{os_pid}"])
+          end
+
+          :ok
+      end
+    end
+  end
+
+  # `System.cmd/3` raises ErlangError when `kill` cannot be spawned; the
+  # caller's Port.close/flush must still run.
+  defp safe_kill(args) do
+    case System.cmd("kill", args, stderr_to_stdout: true) do
+      {_, 0} -> :ok
+      {_, _} -> :failed
+    end
+  rescue
+    ErlangError -> :failed
+  end
+
+  defp collect(port, os_pid, deadline, acc) do
+    remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^port, {:data, data}} ->
+        collect(port, os_pid, deadline, [acc | data])
+
+      {^port, {:exit_status, 0}} ->
+        {:ok, IO.iodata_to_binary(acc)}
+
+      {^port, {:exit_status, code}} ->
+        {:error, {:sh_exit, code, IO.iodata_to_binary(acc)}}
+    after
+      remaining ->
+        kill_group(port, os_pid)
+
+        try do
+          Port.close(port)
+        rescue
+          ArgumentError -> :ok
+        end
+
+        flush(port)
+        {:error, :sh_timeout}
+    end
+  end
+
+  defp flush(port) do
+    receive do
+      {^port, _} -> flush(port)
+    after
+      0 -> :ok
+    end
+  end
+
+  defp run_plain(cmd, project_dir, timeout_ms) do
+    task =
+      Task.async(fn -> System.cmd("sh", ["-c", cmd], cd: project_dir, stderr_to_stdout: true) end)
+
+    case Task.yield(task, timeout_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {output, 0}} -> {:ok, output}
+      {:ok, {output, code}} -> {:error, {:sh_exit, code, output}}
+      {:exit, reason} -> {:error, {:sh_exit, :crashed, inspect(reason)}}
+      nil -> {:error, :sh_timeout}
+    end
+  end
+
+  @doc false
+  # Absolute path of a coreutils-compatible `timeout` (`gtimeout` on macOS
+  # with Homebrew coreutils), or `nil` when neither is installed.
+  @spec timeout_executable() :: String.t() | nil
+  def timeout_executable do
+    System.find_executable("timeout") || System.find_executable("gtimeout")
   end
 end
