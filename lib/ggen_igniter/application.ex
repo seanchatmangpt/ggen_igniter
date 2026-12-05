@@ -2,9 +2,10 @@ defmodule GgenIgniter.Application do
   @moduledoc """
   Starts the real Finch HTTP pool `GgenIgniter.Finch` (used by `Tesla.Adapter.Finch`,
   configured in `config/config.exs`, for real HTTP calls made by
-  `GgenIgniter.Query.Qlever` and `gno`'s `SPARQL.Client`) as part of the OTP
-  application boot -- so any real `mix ggen_igniter.sync --engine qlever`
-  invocation (a fresh process, not the test suite's own) has it available too.
+  `GgenIgniter.Pack.fetch_pack!/2`) when `config :ggen_igniter, start_finch: true`
+  (OPT-IN, default `false`; `config/test.exs` sets it to `true`).
+  `mix ggen_igniter.pack.fetch` ensures the pool is running itself when the
+  flag is unset.
 
   Optionally also starts `GgenIgniter.Controller` (a persistent, BEAM-native
   reconciliation `GenServer` -- see its own moduledoc) as a supervised, named
@@ -21,10 +22,9 @@ defmodule GgenIgniter.Application do
 
   @impl true
   def start(_type, _args) do
-    # `gno` (and its transitive `finch` dep) is only: [:dev, :test] -- guard so a
-    # prod build (which never uses the qlever engine) doesn't require it compiled.
+    # Opt-in only: never impose an unused Finch pool on consumers by default.
     finch_children =
-      if Code.ensure_loaded?(Finch) do
+      if Application.get_env(:ggen_igniter, :start_finch, false) and Code.ensure_loaded?(Finch) do
         [{Finch, name: GgenIgniter.Finch}]
       else
         []

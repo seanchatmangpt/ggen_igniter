@@ -1,7 +1,7 @@
 import Config
 
 config :dcatr,
-  env: Mix.env(),
+  env: config_env(),
   load_path: ["config/gno"],
   manifest_type: Gno.Manifest,
   manifest_base: "http://example.com/"
@@ -12,4 +12,5 @@ config :ash, default_string_length_count: :codepoints
 
 config :tesla, adapter: {Tesla.Adapter.Finch, name: GgenIgniter.Finch}
 
-import_config "#{Mix.env()}.exs"
+env_config = Path.join(__DIR__, "#{config_env()}.exs")
+if File.exists?(env_config), do: import_config("#{config_env()}.exs")

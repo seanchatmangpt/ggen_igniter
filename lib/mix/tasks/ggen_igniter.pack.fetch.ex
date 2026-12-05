@@ -79,6 +79,18 @@ defmodule Mix.Tasks.GgenIgniter.Pack.Fetch do
 
   @shortdoc "Fetches a marketplace pack (github:/hex:) via GgenIgniter.Pack.fetch_pack!/2"
 
+  # `GgenIgniter.Application` starts the pool only when `:start_finch` is true
+  # (opt-in). This task needs it regardless, so start it under the task
+  # process when the app did not.
+  defp ensure_finch_started! do
+    if Process.whereis(GgenIgniter.Finch) == nil do
+      {:ok, _} = Application.ensure_all_started(:finch)
+      {:ok, _pid} = Finch.start_link(name: GgenIgniter.Finch)
+    end
+
+    :ok
+  end
+
   @impl Mix.Task
   def run(argv) do
     # `fetch_pack!/2` shells out over real HTTP via `Tesla.Adapter.Finch`,
@@ -94,6 +106,7 @@ defmodule Mix.Tasks.GgenIgniter.Pack.Fetch do
     # `Mix.Tasks.GgenIgniter.Replay`'s precedent, since it needs no Igniter
     # project-mutation machinery), so it must start the app itself.
     Mix.Task.run("app.start")
+    ensure_finch_started!()
 
     {opts, positional, invalid} =
       OptionParser.parse(argv,

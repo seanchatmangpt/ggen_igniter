@@ -1,5 +1,9 @@
 import Config
 
+# Start the real `GgenIgniter.Finch` pool at app boot: pack-fetch tests use
+# `Tesla.Adapter.Finch, name: GgenIgniter.Finch` (config/config.exs).
+config :ggen_igniter, start_finch: true
+
 # ash_a2a (dev/test dep) capability grants: fail-closed :broker policy backed by
 # the real in-memory broker; the broker process is started by the A2A tests.
 config :ash_a2a, :authority_policy, :broker
