@@ -12,4 +12,9 @@ defmodule GgenIgniter.DoctrineAdmission.DeterminismTest do
   test "semantic value change changes digest" do
     refute Determinism.digest(%{"a" => 1}) == Determinism.digest(%{"a" => 2})
   end
+
+  test "distinct container types do not collide" do
+    refute Determinism.digest([1, 2]) == Determinism.digest({1, 2})
+    refute Determinism.digest(%{"a" => 1}) == Determinism.digest([{"a", 1}])
+  end
 end
