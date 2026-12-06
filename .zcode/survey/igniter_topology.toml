@@ -1,0 +1,6 @@
+head_sha = "8fda8f401fd4e44a18f53a9b7d8f4819b0a28b96"
+pack_lock_exists = false
+generated_dir_count = 0
+clock_hit_count = 18
+generated_dirs = []
+clock_hits = ["lib/ggen_igniter/review_store.ex", "lib/ggen_igniter/pack_lock.ex", "lib/ggen_igniter/convergence.ex", "lib/ggen_igniter/controller.ex", "lib/ggen_igniter/manifest.ex", "lib/ggen_igniter/engine_registry.ex", "lib/ggen_igniter/epoch_watermark.ex", "lib/ggen_igniter/epoch_freshness.ex", "lib/ggen_igniter/lock.ex", "lib/ggen_igniter/landing_pipeline.ex", "lib/ggen_igniter/receipt.ex", "lib/ggen_igniter/reactors/reconcile_reactor.ex", "lib/ggen_igniter/semantic_jira/transition_log.ex", "lib/ggen_igniter/telemetry/ocel2_export.ex", "lib/ggen_igniter/telemetry/ocel_emitter.ex", "lib/ggen_igniter/pack_frontmatter/ea_admission.ex", "lib/ggen_igniter/review_eval/gate.ex", "lib/ggen_igniter/review_eval/receipt.ex"]
